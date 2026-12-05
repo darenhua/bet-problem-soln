@@ -1,0 +1,32 @@
+{
+  "name": "organizer-v3",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "org": "./bin/org"
+  },
+  "scripts": {
+    "org": "tsx src/shell/cli.ts",
+    "serve": "tsx src/shell/server.ts",
+    "build": "vite build",
+    "dev:ui": "vite",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vite": "^5.4.21",
+    "vitest": "^2.1.9"
+  }
+}
