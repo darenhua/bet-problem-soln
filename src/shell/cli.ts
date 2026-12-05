@@ -9,7 +9,7 @@ import { renderStartPrompt, selectPending, type PromptPurpose } from '../core/se
 import { ApplyRequest, Binding, Command, OrgError, Report, Role, Scope, type ApplyResult } from '../core/types';
 import {
   ShellError, attach, findBinding, initWorkspace, loadDoc, lockHolder, pidAlive, readServerInfo, recover, resolveWorkspace,
-  spoolDelete, spoolList, spoolWrite, toBinding,
+  spoolDelete, spoolList, spoolReject, spoolWrite, toBinding,
 } from './json';
 import { portFrom, serveForeground } from './server';
 
@@ -148,25 +148,38 @@ async function cmdSubmit(ws: string, a: Args, io: Io) {
   const command: Command = { type: 'submit', scope, payload: payload.data, ...(dedupe !== undefined ? { dedupeKey: dedupe } : {}) };
   const request = ApplyRequest.parse({ actor, requestId, commands: [command] });
 
-  const out = await postApply(ws, request);
-  if (out.kind === 'ok') {
-    // SPEC §4.2: the spool is retried "by explicit /org-sync or next successful report".
-    const spool = spoolList(ws).length ? await cmdSync(ws) : null;
-    return {
-      entryId: out.body.entryIds[0], revision: out.body.revision, replayed: out.body.replayed, spooled: false, requestId,
-      deduped: (out.body.deduped ?? []).includes(out.body.entryIds[0]),
-      ...(spool ? { spoolReplayed: spool.replayed, spoolRemaining: spool.remaining } : {}),
-    };
+  // Spooled reports are older than this one, so they commit first (oldest first): the UI takes the
+  // highest-seq report as the latest, and a live report posted ahead of them would show a stale status.
+  const hadSpool = spoolList(ws).length > 0;
+  const spool = hadSpool ? await cmdSync(ws) : null;
+  const spoolFields = spool ? { spoolReplayed: spool.replayed, spoolRemaining: spool.remaining } : {};
+  const live = (body: ApplyResult & { replayed: boolean }) => ({
+    entryId: body.entryIds[0], revision: body.revision, replayed: body.replayed, spooled: false, requestId,
+    deduped: (body.deduped ?? []).includes(body.entryIds[0]),
+    ...spoolFields,
+  });
+
+  // This very request was already spooled and has just been replayed: that replay is its result.
+  const replayedHere = spool?.results.get(requestId);
+  if (replayedHere && digest(replayedHere.request) === digest(request)) return live(replayedHere.body);
+
+  let reason: string;
+  if (spool?.stoppedAt !== undefined) {
+    // The server could not take the older reports: queue this one behind them rather than ahead.
+    reason = spool.stoppedAt;
+  } else {
+    const out = await postApply(ws, request);
+    if (out.kind === 'ok') return live(out.body);
+    // A 4xx is a real rejection (spooling would only replay it); a 5xx means the server could not take it.
+    if (out.kind === 'error' && out.status < 500) serverRejected(out);
+    reason = out.kind === 'error' ? `server error ${out.status}: ${out.error.message}` : out.reason;
   }
-  // A 4xx is a real rejection (spooling would only replay it); a 5xx means the server could not take it.
-  if (out.kind === 'error' && out.status < 500) serverRejected(out);
-  const reason = out.kind === 'error' ? `server error ${out.status}: ${out.error.message}` : out.reason;
   try {
     spoolWrite(ws, request);
   } catch (e) {
     fail('spool_failed', `server unreachable (${reason}) and the report could not be spooled: ${(e as Error).message}. Retry the same command; it is idempotent.`);
   }
-  return { spooled: true, requestId, reason };
+  return { spooled: true, requestId, reason, ...(spool ? { spoolReplayed: spool.replayed, spoolRemaining: spoolList(ws).length } : {}) };
 }
 
 async function cmdApply(ws: string, a: Args, io: Io) {
@@ -185,30 +198,54 @@ async function cmdApply(ws: string, a: Args, io: Io) {
   return out.body;
 }
 
+type SyncError = { file: string; requestId?: string; code: string; message: string; status?: number; rejected?: string };
+
+/**
+ * Replay the spool oldest first. A 200 deletes the file. A 4xx can never succeed, so the file moves to
+ * pending/rejected/ (reported in errors[] with `rejected`) and sync goes on; so does an unreadable file.
+ * Only an unreachable server or a 5xx stops sync early (`unreachable` names why).
+ */
 async function cmdSync(ws: string) {
   const items = spoolList(ws);
   let replayed = 0;
-  const errors: { file: string; requestId?: string; code: string; message: string }[] = [];
-  let unreachable: string | null = null;
+  const errors: SyncError[] = [];
+  const results = new Map<string, { request: ApplyRequest; body: ApplyResult & { replayed: boolean } }>();
+  let stoppedAt: string | undefined;
   for (const item of items) {
     if (!item.request) {
-      errors.push({ file: item.file, code: 'invalid', message: `unreadable spool file: ${item.error}` });
+      const error = { code: 'invalid', message: `unreadable spool file: ${item.error}` };
+      const rejected = spoolReject(ws, item.file, { error });
+      errors.push({ file: item.file, ...error, rejected });
       continue;
     }
     const out = await postApply(ws, item.request);
     if (out.kind === 'unreachable') {
-      unreachable = out.reason;
+      stoppedAt = out.reason;
       break;
     }
     if (out.kind === 'ok') {
       spoolDelete(item.file); // only after the server's 200 (durably persisted or already applied)
+      results.set(item.request.requestId, { request: item.request, body: out.body });
       replayed++;
       continue;
     }
-    errors.push({ file: item.file, requestId: item.request.requestId, code: out.error.code, message: out.error.message });
+    const base = { file: item.file, requestId: item.request.requestId, code: out.error.code, message: out.error.message, status: out.status };
+    if (out.status >= 500) {
+      errors.push(base);
+      stoppedAt = `server error ${out.status}: ${out.error.message}`;
+      break;
+    }
+    const rejected = spoolReject(ws, item.file, { status: out.status, error: out.error });
+    errors.push({ ...base, rejected });
   }
   const remaining = spoolList(ws).length;
-  return { replayed, remaining, errors, ...(unreachable ? { unreachable } : {}) };
+  return { replayed, remaining, errors, results, ...(stoppedAt !== undefined ? { stoppedAt } : {}) };
+}
+
+/** `org sync`'s printed result. */
+async function cmdSyncOut(ws: string) {
+  const { results: _results, stoppedAt, ...rest } = await cmdSync(ws);
+  return { ...rest, ...(stoppedAt !== undefined ? { unreachable: stoppedAt } : {}) };
 }
 
 function cmdAttach(ws: string, a: Args) {
@@ -284,7 +321,7 @@ export async function runCli(argv: string[], io: Io): Promise<number> {
       case 'binding': result = cmdBinding(ws, a); break;
       case 'submit': result = await cmdSubmit(ws, a, io); break;
       case 'apply': result = await cmdApply(ws, a, io); break;
-      case 'sync': result = await cmdSync(ws); break;
+      case 'sync': result = await cmdSyncOut(ws); break;
       case 'recover': result = cmdRecover(ws, a); break;
       default: fail('invalid', `unknown command ${cmd}\n${USAGE}`);
     }

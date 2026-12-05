@@ -15,16 +15,17 @@ then the cwd (only `org init` and `org serve` create `.organizer/`).
   workspace.json.bak  # last-known-good copy, written before each successful rename
   bindings.json       # { bindings: Binding & { workspace: string, attachedAt: ISO }[] }
   server.json         # { port, pid, startedAt } written by the running server, removed on clean exit
-  server.lock         # exclusive instance lock (O_EXCL), holds the pid
-  pending/            # spool: one <requestId>.json ApplyRequest per report the server could not take
+  server.lock         # exclusive instance lock, holds "<pid> <token>" (see the audit additions)
+  pending/            # spool: one <requestId>.json { spooledAt, seq, request } per report the server could not take
+  pending/rejected/   # spooled requests the server answered with a 4xx (never retried)
 ```
 
 Files are created with mode 0600 and the directory 0700.
 
 ## HTTP (localhost only, default port 4317, `--port` / `ORG_PORT`)
 
-- `GET /state` → `200 { state: State, spool: number, workspace: <absolute path> }`; with `?since=<revision>&spool=<n>`
-  and neither changed → `304`.
+- `GET /state` → `200 { state: State, spool: number, workspace: <absolute path>, instance: string }`; with
+  `?since=<revision>&spool=<n>&instance=<id>`, the same server instance and nothing changed → `304`.
 - `POST /apply` body `ApplyRequest` → `200 ApplyResult & { replayed: boolean }`, or
   `{ error: { code, message, details } }` with 400 invalid, 403 forbidden, 404 not_found, 409 stale/conflict.
 - `GET /` and static assets: the built UI from `dist/`.
@@ -41,9 +42,9 @@ Files are created with mode 0600 and the directory 0700.
 | `org prompt <role> [--purpose p] [--node id] [--bet id] [--deliverable id]` | `renderStartPrompt` | `{ prompt }` (with `--text`, raw text) |
 | `org attach <role> [betId] [deliverableId] --session <sid> [--force]` | write the binding; a second tree-manager needs `--force` | `{ binding, replaced? }` |
 | `org binding --session <sid>` / `org binding --role tree-manager` | look up a binding | `Binding \| null` |
-| `org submit <report.json\|-> [--scope json] [--dedupe key] [--request-id id]` | one `submit` command as the bound actor; if the server is unreachable, spool it | `{ entryId?, revision?, replayed?, spooled: boolean, requestId }` |
+| `org submit <report.json\|-> [--scope json] [--dedupe key] [--request-id id]` | one `submit` command as the bound actor; replays a non-empty spool first; if the server is unreachable or answers 5xx, spool it | `{ entryId?, revision?, replayed?, spooled: boolean, requestId }` |
 | `org apply <batch.json\|->` | an ApplyRequest without `actor` (actor = binding); needs the server | `ApplyResult & { replayed }` |
-| `org sync` | replay the spool through the server, oldest first; delete each file only after a 200 | `{ replayed, remaining, errors }` |
+| `org sync` | replay the spool through the server, oldest first (by `seq`); delete each file only after a 200; a 4xx moves it to `pending/rejected/` | `{ replayed, remaining, errors }` |
 
 Actor resolution for `submit` / `apply` / `attach`: `--session <sid>`, defaulting to `$CLAUDE_CODE_SESSION_ID` (set in
 every Bash call inside Claude Code, so a bound session never needs to know its id), looks up `bindings.json`; build-time fixtures may pass
@@ -72,15 +73,17 @@ a timestamp it drops it only if the newest `ticket_state` report for that ticket
 ## Additions recorded after the build (2026-12-05)
 
 - `submit`: spools when the server is unreachable or answers 5xx (result adds `reason`); a 4xx exits 1 without
-  spooling. After a successful live submit it replays the spool (SPEC §4.2) and adds `spoolReplayed`, `spoolRemaining`.
-- `sync`: `errors[]` items are `{ file, requestId?, code, message }`; adds `unreachable` when it stops early.
+  spooling. When the spool is not empty it replays the spool first (SPEC §4.2) and adds `spoolReplayed`,
+  `spoolRemaining`; see "submit order" below.
+- `sync`: `errors[]` items are `{ file, requestId?, code, message, status?, rejected? }`; adds `unreachable` when it
+  stops early (see the sync bullet below).
 - `org binding` returns the stored record (Binding + `workspace`, `attachedAt`); one binding per session;
   `attach` reports `replaced` when it replaces a tree manager or the same session's earlier binding.
 - `org recover [--force]` restores `workspace.json.bak`; refuses while the server holds the lock; keeps the bad
   file as `workspace.json.corrupt-<ts>`.
 - `apply` rejects a batch carrying `actor`; requestId from `--request-id`, then the batch, then `apply-<digest>`.
 - Errors everywhere: `{ error: { code, message, details } }`. HTTP also uses 403 traversal, 405 method, 413 too
-  large, 500 internal (nothing persisted), 503 UI not built.
+  large (code `too_large`), 500 internal (nothing persisted), 503 UI not built.
 - The workspace is normally the organizer repo itself (`.organizer/` is git-ignored there), so prompts use
   `cd <workspace> && bin/org …`. Fixture workspaces elsewhere pass `--workspace` or `ORG_WORKSPACE`.
 - `ApplyResult` may add `deduped: ID[]` (existing report ids a submit matched) and `labels: { "$name": ID }`;
@@ -93,3 +96,37 @@ a timestamp it drops it only if the newest `ticket_state` report for that ticket
   `plan_patch` (BetPatch has no `review`): a `review` report becomes `Bet.review` through the manager's `bet.put`.
 - Ticket transition timestamps: `before.updatedAt` / `after.updatedAt` are each state's `startedAt` from
   `stateHistory`, so the dedupe key never changes when the issue is edited later (docs/LINEAR-MCP.md).
+
+## Additions recorded after the audit (2026-12-05); these supersede the lines above where they differ
+
+- `GET /state` instance: the 200 body adds `instance: string`, a random id fixed for the server process's
+  lifetime (a new one on every start). `304` is allowed only when the query has `instance=<id>` equal to the
+  current id, and `since=<revision>` (and `spool=<n>` when given) unchanged. A missing or different `instance`
+  always gets a `200`, so a page kept open across a restart, `org recover`, or another workspace's server on the
+  same port reloads. Clients send back the `instance` from their last `200`.
+- `submit` order: when the spool is not empty, `submit` first replays it (oldest first, as `org sync` does) and
+  only then posts the live report, so the live report gets the highest seq. If that replay stops early
+  (unreachable or 5xx), the live report is not posted; it is spooled behind the others
+  (`{ spooled: true, requestId, reason, spoolReplayed, spoolRemaining }`). If the live request was itself in the
+  spool, its replayed result is the submit's result (no second post). `spoolReplayed`/`spoolRemaining` appear
+  whenever the spool was non-empty.
+- Spool files: `pending/<requestId>.json` (same file name rule) now holds an envelope
+  `{ spooledAt: ISO, seq: number, request: ApplyRequest }`. The queue is ordered by `seq` (then file name), not
+  mtime: `seq = max(now in µs, highest existing seq + 1)` on the first spool of a requestId, kept when the same
+  requestId is spooled again, so a retry never moves it. Files written before the envelope (a bare
+  `ApplyRequest`) are still read, ordered by their mtime in µs.
+- `sync`: a 4xx answer can never succeed, so the file moves to `pending/rejected/<name>` as
+  `{ rejectedAt, status, error, original }`, is reported in `errors[]` with `status` and `rejected: <path>`, and
+  sync continues; an unreadable spool file is moved there too (no `status`). Only an unreachable server or a 5xx
+  stops sync early (the 5xx item is in `errors[]` and stays in the spool; `unreachable` names the reason).
+  `rejected/` is not counted in `spool`.
+- `413`: a body over 8 MiB is read and discarded to its end, then answered
+  `413 { error: { code: "too_large", … } }` (the code was `invalid` before), so the client receives it. `submit`
+  treats it like any 4xx: exit 1, not spooled.
+- Receipts: `Receipt` may add `deduped: ID[]` and `labels: { "$name": ID }`, stored only when the first apply
+  returned them; a replayed apply (same requestId) returns the same `ApplyResult`. Receipts without them stay valid.
+- `server.lock` holds `"<pid> <token>"` (pid first; the token is new per acquisition). A stale lock (dead pid) is
+  renamed away to `server.lock.stale-<pid>-<rand>`, checked to be the content that was judged stale (if a racing
+  server's fresh lock was moved instead, it is linked back and this start fails `locked`), then the new lock is
+  created exclusively (the full content is written to a temp file and hard-linked into place, so the lock is never
+  visible empty). A server removes the lock only while it still holds its own token.

@@ -103,9 +103,44 @@ export function reportKindInCommand(command: string): string {
 }
 const REPORT_KINDS = ['context', 'bet_proposal', 'plan_patch', 'ticket_state', 'work', 'prototype_review', 'run_request', 'results', 'review'];
 
-/** The wake text, exactly as docs/CONTRACTS.md words it. */
-export function wakeText(entryId: string, binding: Binding, kind: string): string {
-  return `Organizer report ${entryId} persisted (bet ${binding.betId ?? '-'}, deliverable ${binding.deliverableId ?? '-'}, kind ${kind}). Read pending reports and reconcile using your skills.`;
+/** The wake text, exactly as docs/CONTRACTS.md words it. `scope` is the report's scope (or the binding). */
+export function wakeText(entryId: string, scope: { betId?: string; deliverableId?: string }, kind: string): string {
+  return `Organizer report ${entryId} persisted (bet ${scope.betId ?? '-'}, deliverable ${scope.deliverableId ?? '-'}, kind ${kind}). Read pending reports and reconcile using your skills.`;
+}
+
+/** What the wake names about one persisted report entry. */
+export type ReportFacts = { entryId: string; kind: string; betId?: string; deliverableId?: string };
+
+/** A report Entry's id, payload kind and scope (the reporting binding only when the entry has no scope). Null for other entries. */
+export function reportFacts(entry: unknown): ReportFacts | null {
+  if (typeof entry !== 'object' || entry === null) return null;
+  const e = entry as { id?: unknown; scope?: { betId?: unknown; deliverableId?: unknown }; data?: { kind?: unknown; from?: { betId?: unknown; deliverableId?: unknown }; payload?: { kind?: unknown } } };
+  if (typeof e.id !== 'string' || e.data?.kind !== 'report') return null;
+  const kind = e.data.payload?.kind;
+  const s = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+  const where = typeof e.scope === 'object' && e.scope !== null ? e.scope : e.data.from;
+  const betId = s(where?.betId);
+  const deliverableId = s(where?.deliverableId);
+  return { entryId: e.id, kind: typeof kind === 'string' && kind ? kind : 'unknown', ...(betId ? { betId } : {}), ...(deliverableId ? { deliverableId } : {}) };
+}
+
+/** The report entries of `org read` (State) or `org pending` (Entry[]). */
+export function reportEntries(json: unknown): ReportFacts[] {
+  const list = Array.isArray(json) ? json : typeof json === 'object' && json !== null ? (json as { entries?: unknown }).entries : undefined;
+  if (!Array.isArray(list)) return [];
+  const out: ReportFacts[] = [];
+  for (const en of list) {
+    const f = reportFacts(en);
+    if (f) out.push(f);
+  }
+  return out;
+}
+
+/** One wake for the pending reports: the contract text for one, a count for several, null for none. */
+export function pendingWakeText(pending: ReportFacts[]): string | null {
+  const [first] = pending;
+  if (first === undefined) return null;
+  return pending.length === 1 ? wakeText(first.entryId, first, first.kind) : TEXT.pendingWake(pending.length, first.entryId);
 }
 
 export function parseJson(text: string): unknown {
@@ -153,8 +188,8 @@ export const TEXT = {
   spooled: (requestId: string | undefined) =>
     `Organizer: the local server was unreachable, so the report was spooled${requestId ? ` (${requestId})` : ''}; run /org-sync once it is up. The tree manager was not woken.`,
   submitFailed: (what: string, err: string) => `Organizer: could not record ${what} (${err.slice(0, 200)}); run /org-sync to retry.`,
-  replayWake: (n: number, b: Binding) =>
-    `Organizer: ${n} spooled report(s) persisted (bet ${b.betId ?? '-'}, deliverable ${b.deliverableId ?? '-'}). Read pending reports and reconcile using your skills.`,
+  pendingWake: (n: number, oldestId: string) =>
+    `Organizer: ${n} reports are pending (oldest ${oldestId}). Read pending reports and reconcile using your skills.`,
   noManager: 'Organizer: no tree manager is attached, so nobody was woken; the report waits as pending.',
   wakeRefused: (reason: string) => `Organizer: the tree manager was not woken (${reason.slice(0, 120)}); the report waits as pending.`,
 };

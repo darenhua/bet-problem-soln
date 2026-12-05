@@ -1,0 +1,37 @@
+{
+ "id": "E-62624a83",
+ "seq": 2,
+ "at": "2026-12-05T11:33:20.920Z",
+ "scope": {
+  "betId": "B-SAT",
+  "deliverableId": "D-FLOW"
+ },
+ "actor": "fixture-ex",
+ "data": {
+  "kind": "report",
+  "from": {
+   "sessionId": "fixture-ex",
+   "role": "execution",
+   "betId": "B-SAT",
+   "deliverableId": "D-FLOW"
+  },
+  "payload": {
+   "kind": "ticket_state",
+   "before": {
+    "id": "FIXTURE-301",
+    "stateId": "st-prog",
+    "name": "In Progress",
+    "type": "started",
+    "updatedAt": "2026-12-06T09:00:00Z"
+   },
+   "after": {
+    "id": "FIXTURE-301",
+    "stateId": "st-done",
+    "name": "Done",
+    "type": "completed",
+    "updatedAt": "2026-12-06T10:20:00Z"
+   }
+  },
+  "dedupeKey": "FIXTURE-301:st-prog:st-done:2026-12-06T10:20:00Z"
+ }
+}

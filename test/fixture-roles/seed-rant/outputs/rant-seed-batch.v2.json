@@ -1,0 +1,183 @@
+{
+  "expectedRevision": 2,
+  "requestId": "rant-seed-v2",
+  "commands": [
+    {
+      "type": "node.put",
+      "reason": "Seed, corrected: the root is the value the user gets, in their words; \"Writing Eval System\" stays the candidate solution.",
+      "sourceIds": [
+        "E-b32baad0",
+        "E-c99ff4bd"
+      ],
+      "value": {
+        "id": "G1",
+        "parentId": null,
+        "kind": "goal",
+        "title": "Communicate what I actually think, faithfully, without the effort of organizing it myself",
+        "problem": "What the user actually thinks arrives as RANTS in voice and conversation; turning it into structured, intentful, purposeful communication takes organizing effort the user does not want to spend, and what they meant can be lost on the way.",
+        "rationale": "The value is the user's own: being understood as they actually think, without doing the organizing themselves.",
+        "context": "Source: the user's handwritten note \"Writing Eval System\", which the user calls a poor rant and a starting point; root wording from the user's correction. Terms kept as written: RANTS, evals, BEH, CAP, action space, review, RL. BEH and CAP are the user's terms and are not defined here. The note pairs them with \"Archivist and Librarian\" without saying how; a struck-out \"Archivist\" precedes that line. Atlas's tree is the user's existing Semantic Atlas, referenced as context. The user says \"CAP first\". No evidence yet.",
+        "candidateSolution": "A Writing Eval System: help the user construct evals that create the system to materialize how they think and their mental models of how to communicate, to go from RANTS in voice + convo to structured, intentful, purposeful communication.",
+        "dependsOnIds": [],
+        "criterion": "On a real RANT, the user judges that the resulting communication says what they actually think, faithfully, and that they did not have to organize it themselves.",
+        "verificationScope": "Set by the user in a first bet; no baseline, threshold or participants chosen yet.",
+        "stage": "framed",
+        "evidenceIds": []
+      }
+    },
+    {
+      "type": "node.put",
+      "reason": "Seed, corrected: the first branch is the obstacle (rants leave out intent; the right questions recover it), not a demonstration.",
+      "sourceIds": [
+        "E-b32baad0",
+        "E-c99ff4bd"
+      ],
+      "value": {
+        "id": "P1",
+        "parentId": "G1",
+        "kind": "subproblem",
+        "title": "Recover the intent raw rants leave out",
+        "problem": "The user's raw rants leave out intent; a draft only sounds right if the right questions recover that intent.",
+        "rationale": "The user orders this first: \"CAP first\".",
+        "context": "The user files this under CAP (\"CAP first: fancy [?] writing evals... Demo cases of good writing is capable of being produced how I want it to, because it can eventually arrive at the correct responses by choosing action space of the right questions.\"). BEH and CAP are the user's terms and are not defined here. \"fancy\" is an uncertain reading. The action space is one undefined concept shared by F1 (choosing the right questions) and F2 (picking on review); what it contains and who picks from it are not specified.",
+        "candidateSolution": "Choose the right questions from an action space to recover the intent (F1), and check drafts against writing evals built from demo cases of good writing (S1).",
+        "dependsOnIds": [],
+        "criterion": "On real RANTS, after the chosen questions, the user judges that the draft carries their intent and sounds right.",
+        "verificationScope": "Real RANTS and user-chosen demo cases; how many and the acceptance rule are set in a bet.",
+        "stage": "framed",
+        "evidenceIds": []
+      }
+    },
+    {
+      "type": "node.put",
+      "reason": "Seed: writing evals with demo cases stay under the first branch, as the user confirmed.",
+      "sourceIds": [
+        "E-b32baad0",
+        "E-c99ff4bd"
+      ],
+      "value": {
+        "id": "S1",
+        "parentId": "P1",
+        "kind": "system",
+        "title": "Writing evals from demo cases of good writing",
+        "problem": "There are no writing evals that capture good writing how the user wants it, so a draft cannot be checked against it.",
+        "rationale": "Evals are the user's chosen instrument (the note is titled \"Writing Eval System\"); review (P3) also adds to them.",
+        "context": "The rant names writing evals and demo cases of good writing. What an eval contains and how it judges a draft are not specified.",
+        "candidateSolution": "Hold demo cases of good writing as evals that a draft can be judged against; judging mechanism undecided.",
+        "dependsOnIds": [],
+        "criterion": "Given a draft for a demo case, the eval returns a judgment the user agrees with.",
+        "verificationScope": "User-chosen demo cases and drafts; the agreement measure is set in a bet.",
+        "stage": "framed",
+        "evidenceIds": []
+      }
+    },
+    {
+      "type": "node.put",
+      "reason": "Seed: choosing questions from an action space stays under the first branch, as the user confirmed.",
+      "sourceIds": [
+        "E-b32baad0",
+        "E-c99ff4bd"
+      ],
+      "value": {
+        "id": "F1",
+        "parentId": "P1",
+        "kind": "flow",
+        "title": "Reach the correct response by choosing the right questions from an action space",
+        "problem": "Starting from a rant, the user cannot yet arrive at the correct response through a chosen action space of the right questions.",
+        "rationale": "The user's stated reason good writing is reachable: \"it can eventually arrive at the correct responses by choosing action space of the right questions.\"",
+        "context": "Actor: the user writing from a RANT. What makes a response correct is not specified. The action space is one undefined concept shared by F1 (choosing the right questions) and F2 (picking on review); what it contains and who picks from it are not specified.",
+        "candidateSolution": "RANT in, questions chosen from an action space, the user answers, a response the user checks comes out.",
+        "dependsOnIds": [],
+        "criterion": "Starting from a real RANT, the user reaches a response they call correct after answering the chosen questions.",
+        "verificationScope": "Real RANTS from the user; how many and any question budget are set in a bet.",
+        "stage": "framed",
+        "evidenceIds": []
+      }
+    },
+    {
+      "type": "node.put",
+      "reason": "Seed, corrected: the second branch is staying aligned with the user's changing reason for writing; BEH, trial and error and Atlas's tree stay as quotes in context, and the v1 system child is dropped.",
+      "sourceIds": [
+        "E-b32baad0",
+        "E-c99ff4bd"
+      ],
+      "value": {
+        "id": "P2",
+        "parentId": "G1",
+        "kind": "subproblem",
+        "title": "Stay aligned with why I am writing at the time",
+        "problem": "Why the user is writing changes as they go; communication that was aligned with an earlier reason drifts from the current one.",
+        "rationale": "In the rant's words, \"the end all be all is the user wants [?] writing at a time for a reason\" (uncertain reading; the reason and the time are not in doubt).",
+        "context": "Quoted from the rant, not interpreted: \"BEH and CAP: Archivist and Librarian.\" \"Trial and error informs BEH: Agent maintained and queryable and constantly loop re-evaluated on according to Atlas's tree part of why it exists, in order to adjust them because the end all be all is the user wants [?] writing at a time for a reason right...\" BEH and CAP are the user's terms and are not defined here. The second sentence has no stated subject and says \"them\" (plural). Atlas's tree is the user's existing Semantic Atlas. No mechanism is chosen.",
+        "candidateSolution": "Undecided; the user has not chosen a mechanism.",
+        "dependsOnIds": [],
+        "criterion": "As the user's reason for writing changes over real writing sessions, the user judges that the communication still fits why they are writing at that time.",
+        "verificationScope": "Set in a bet; no sessions, period or measure chosen yet.",
+        "stage": "framed",
+        "evidenceIds": []
+      }
+    },
+    {
+      "type": "node.put",
+      "reason": "Seed, corrected: RL is part of the review branch's candidate solution, not a defined system; F2 is its only child.",
+      "sourceIds": [
+        "E-b32baad0",
+        "E-c99ff4bd"
+      ],
+      "value": {
+        "id": "P3",
+        "parentId": "G1",
+        "kind": "subproblem",
+        "title": "Make review produce new evals and better writing",
+        "problem": "Review does not yet feed back: picking the action space on review should make new evals, and through them improve the evals and the writing quality.",
+        "rationale": "The user's words: \"Picking the action space on review makes new evals → RL on eval, RL on the writing quality!!!\"",
+        "context": "This is the user's \"Review\" bullet. It depends on writing evals existing (S1). The action space is one undefined concept shared by F1 (choosing the right questions) and F2 (picking on review); what it contains and who picks from it are not specified.",
+        "candidateSolution": "On review, pick from the action space and turn the picks into new evals; then RL on eval and RL on the writing quality (method undecided).",
+        "dependsOnIds": [
+          "S1"
+        ],
+        "criterion": "After review cycles, new evals made from the picks exist and the user judges later writing better than before.",
+        "verificationScope": "One or more review cycles on the user's real writing; set in a bet.",
+        "stage": "framed",
+        "evidenceIds": []
+      }
+    },
+    {
+      "type": "node.put",
+      "reason": "Seed: picking from the action space on review is the interaction that yields new evals.",
+      "sourceIds": [
+        "E-b32baad0",
+        "E-c99ff4bd"
+      ],
+      "value": {
+        "id": "F2",
+        "parentId": "P3",
+        "kind": "flow",
+        "title": "Review picks from the action space and yields new evals",
+        "problem": "During review, picking from the action space does not yet yield new evals.",
+        "rationale": "New evals are what review is meant to produce.",
+        "context": "Rant: \"Picking the action space on review makes new evals\". The actor (the user or an agent) is not stated, so this stays open. The action space is one undefined concept shared by F1 (choosing the right questions) and F2 (picking on review); what it contains and who picks from it are not specified.",
+        "candidateSolution": "A draft under review, a pick from the action space, a new eval added to the writing evals (S1).",
+        "dependsOnIds": [
+          "S1"
+        ],
+        "criterion": "During review of a real draft, the pick produces a new eval that appears in the writing evals.",
+        "verificationScope": "Real drafts under review; set in a bet.",
+        "stage": "open",
+        "evidenceIds": []
+      }
+    },
+    {
+      "type": "ack",
+      "reportId": "E-b32baad0",
+      "disposition": "applied",
+      "summary": "Seed rant turned into master tree G1 (7 nodes, open or framed) as corrected by the user; BEH, CAP, the Archivist/Librarian pairing and the action space left undefined."
+    },
+    {
+      "type": "ack",
+      "reportId": "E-c99ff4bd",
+      "disposition": "applied",
+      "summary": "Correction applied: root is the user's value, P1 is the intent obstacle, P2 is alignment with the changing reason for writing (S2 dropped), RL moved into P3's candidate solution (S3 dropped)."
+    }
+  ]
+}

@@ -3,7 +3,7 @@ import seed from '../../examples/seed-state.json';
 import type { Binding, Entry, EntryData, Observation, Report, State, TicketState } from './types';
 import { State as StateSchema } from './types';
 import {
-  ROLE_SKILLS, renderStartPrompt, selectBetView, selectBets, selectDiff, selectFollowups, selectPending, selectTree,
+  ROLE_SKILLS, diffValueText, isMeaningfulTransition, renderStartPrompt, selectBetDiff, selectBetView, selectBets, selectDiff, selectFollowups, selectPending, selectTree,
 } from './select';
 
 const WS = '/abs/workspace/organizer-v3';
@@ -195,9 +195,68 @@ describe('selectBetView', () => {
     expect(selectBetView(before, 'B-SAT')!.deliverables[2].tickets[0].workReportMissing).toBe(true);
     const after = withEntries(before, report('W2', work(['DRE-7'])));
     expect(selectBetView(after, 'B-SAT')!.deliverables[2].tickets[0].workReportMissing).toBe(false);
-    // a backlog/canceled transition does not demand a work report
-    const unstarted = withEntries(withTicket(), report('R1', ts('DRE-7', 'st-c', 'Canceled', 'canceled')));
+    // a first observation that lands in backlog/unstarted does not demand a work report (the mod does not ask)
+    const unstarted = withEntries(withTicket(), report('R1', ts('DRE-7', 'st-b', 'Backlog', 'backlog')));
     expect(selectBetView(unstarted, 'B-SAT')!.deliverables[2].tickets[0].workReportMissing).toBe(false);
+  });
+
+  describe('work report missing follows the mod rule (execution session, state type changes)', () => {
+    const st = (stateId: string, name: string, type: TicketState['type']): TicketState => ({ id: 'DRE-7', stateId, name, type, updatedAt: null });
+    const missing = (s: State) => selectBetView(s, 'B-SAT')!.deliverables[2].tickets[0].workReportMissing;
+    const todo = st('st-todo', 'Todo', 'unstarted');
+    const prog = st('st-prog', 'In Progress', 'started');
+    const done = st('st-done', 'Done', 'completed');
+
+    it('flags a canceled transition', () => {
+      expect(missing(withEntries(withTicket(), report('R1', ts('DRE-7', 'st-c', 'Canceled', 'canceled', prog))))).toBe(true);
+      expect(missing(withEntries(withTicket(), report('R1', ts('DRE-7', 'st-c', 'Canceled', 'canceled'))))).toBe(true); // first observation
+    });
+
+    it('flags a duplicate transition', () => {
+      expect(missing(withEntries(withTicket(), report('R1', ts('DRE-7', 'st-dup', 'Duplicate', 'duplicate', todo))))).toBe(true);
+    });
+
+    it('flags reopening Done → Todo, and a work report from the same session clears it', () => {
+      const s = withEntries(withTicket(), report('R1', ts('DRE-7', 'st-done', 'Done', 'completed', prog)), report('W1', work(['DRE-7'])), report('R2', ts('DRE-7', 'st-todo', 'Todo', 'unstarted', done)));
+      expect(missing(s)).toBe(true); // W1 answered R1, not the reopening
+      expect(missing(withEntries(s, report('W2', work([], 'reopened: acceptance check failed'))))).toBe(false); // /org-report shape, same session
+    });
+
+    it('does not flag a bet-manager transition', () => {
+      const bm: Binding = { sessionId: 's-bm', role: 'bet-manager', betId: 'B-SAT' };
+      const s = withEntries(withTicket(), report('R1', ts('DRE-7', 'st-done', 'Done', 'completed', prog), bm, { betId: 'B-SAT' }));
+      expect(selectBetView(s, 'B-SAT')!.deliverables[2].tickets[0].latest?.type).toBe('completed');
+      expect(missing(s)).toBe(false);
+      // a later bet-manager transition does not hide an earlier unanswered execution one
+      const mixed = withEntries(withTicket(), report('R1', ts('DRE-7', 'st-done', 'Done', 'completed', prog)), report('R2', ts('DRE-7', 'st-c', 'Canceled', 'canceled', done), bm, { betId: 'B-SAT' }));
+      expect(missing(mixed)).toBe(true);
+    });
+
+    it('does not flag a move within one state type, or to an unknown state', () => {
+      expect(missing(withEntries(withTicket(), report('R1', ts('DRE-7', 'st-review', 'In Review', 'started', prog))))).toBe(false);
+      expect(missing(withEntries(withTicket(), report('R1', ts('DRE-7', 'st-x', '?', 'unknown', prog))))).toBe(false);
+    });
+
+    it('a work report from another session and deliverable only clears it when it names the ticket', () => {
+      const other: Binding = { sessionId: 's-other', role: 'execution', betId: 'B-SAT', deliverableId: 'D-PERSON' };
+      const s = withEntries(withTicket(), report('R1', ts('DRE-7', 'st-done', 'Done', 'completed', prog)), report('W1', work([]), other));
+      expect(missing(s)).toBe(true);
+      expect(missing(withEntries(s, report('W2', work(['DRE-7']), other)))).toBe(false);
+      // same deliverable, different session, no ticket named: answers it
+      const sameDeliverable: Binding = { sessionId: 's-exec-2', role: 'execution', betId: 'B-SAT', deliverableId: 'D-FLOW' };
+      expect(missing(withEntries(s, report('W3', work([]), sameDeliverable)))).toBe(false);
+    });
+
+    it('isMeaningfulTransition mirrors the mod classifier', () => {
+      expect(isMeaningfulTransition(null, prog)).toBe(true);
+      expect(isMeaningfulTransition(null, todo)).toBe(false);
+      expect(isMeaningfulTransition(todo, prog)).toBe(true);
+      expect(isMeaningfulTransition(prog, prog)).toBe(false);
+      expect(isMeaningfulTransition(st('st-bl', 'Backlog', 'backlog'), todo)).toBe(true); // type changes
+      expect(isMeaningfulTransition(st('st-u', '?', 'unknown'), todo)).toBe(false);
+      expect(isMeaningfulTransition(st('st-u', '?', 'unknown'), done)).toBe(true);
+      expect(isMeaningfulTransition(done, st('st-done2', 'Released', 'completed'))).toBe(false);
+    });
   });
 
   it('tracks artifact timeline with supersession, adoption and reviews', () => {
@@ -302,6 +361,46 @@ describe('selectDiff', () => {
     expect(d.groups[0].changes.map((c) => c.seq)).toEqual([2]);
     expect(d.results.map((e) => e.id)).toEqual(['RUN1']);
     expect(selectDiff(s, 'G1', 8).groups).toEqual([]);
+  });
+
+  it('selectBetDiff: from the bet\'s creating batch to now; a closed bet stops at the batch that closed it', () => {
+    const s = base();
+    const sat = s.bets.find((b) => b.id === 'B-SAT')!;
+    const p1 = s.nodes.find((n) => n.id === 'P1')!;
+    const at = (n: number) => `2026-12-05T12:${String(n).padStart(2, '0')}:00Z`;
+    const entries: Entry[] = [
+      { id: 'C1', seq: 1, at: at(1), scope: {}, actor: 'tm', data: { kind: 'change', entity: 'node', entityId: 'P1', before: p1, after: { ...p1, context: 'before the bet' }, reason: 'old', sourceIds: [] } },
+      { id: 'C2', seq: 2, at: at(2), scope: {}, actor: 'tm', data: { kind: 'change', entity: 'bet', entityId: 'B-SAT', before: null, after: sat, reason: 'commit bet', sourceIds: [] } },
+      { id: 'R3', seq: 3, at: at(3), scope: { betId: 'B-SAT' }, actor: 'rv', data: { kind: 'report', from: { sessionId: 'rv', role: 'reviewer', betId: 'B-SAT' }, payload: { kind: 'context', text: 'learned', refs: [] } } },
+      { id: 'C4', seq: 4, at: at(4), scope: {}, actor: 'tm', data: { kind: 'change', entity: 'node', entityId: 'P1', before: { ...p1, context: 'before the bet' }, after: { ...p1, context: 'learned', stage: 'supported' }, reason: 'reconcile', sourceIds: ['R3'] } },
+      { id: 'C5', seq: 5, at: at(5), scope: {}, actor: 'tm', data: { kind: 'change', entity: 'bet', entityId: 'B-SAT', before: sat, after: { ...sat, phase: 'closed' }, reason: 'close', sourceIds: ['R3'] } },
+      { id: 'C6', seq: 6, at: at(5), scope: {}, actor: 'tm', data: { kind: 'change', entity: 'node', entityId: 'P2', before: s.nodes.find((n) => n.id === 'P2'), after: { ...s.nodes.find((n) => n.id === 'P2')!, context: 'same batch as close' }, reason: 'close batch', sourceIds: [] } },
+      { id: 'C7', seq: 7, at: at(7), scope: {}, actor: 'tm', data: { kind: 'change', entity: 'node', entityId: 'P1', before: p1, after: { ...p1, context: 'after close' }, reason: 'later', sourceIds: [] } },
+    ];
+    const open = { ...s, bets: s.bets.map((b) => (b.id === 'B-SAT' ? { ...b, startSeq: 2 } : b)), entries };
+    const d = selectBetDiff(open, 'B-SAT')!;
+    expect(d.fromSeq).toBe(1);
+    expect(d.toSeq).toBeNull();
+    expect(d.closed).toBe(false);
+    expect(d.groups.find((g) => g.entityId === 'P1')!.changes.map((c) => c.entryId)).toEqual(['C4', 'C7']); // C1 predates the bet
+    expect(d.groups.find((g) => g.entityId === 'B-SAT')!.changes[0].created).toBe(true);
+    expect(d.fromThisBet).toEqual(expect.arrayContaining(['C2', 'C4', 'C5']));
+    expect(d.fromThisBet).not.toContain('C7');
+
+    const closed = { ...open, bets: open.bets.map((b) => (b.id === 'B-SAT' ? { ...b, phase: 'closed' as const } : b)) };
+    const h = selectBetDiff(closed, 'B-SAT')!;
+    expect(h.closed).toBe(true);
+    expect(h.toSeq).toBe(6); // the closing batch includes C6
+    expect(h.groups.flatMap((g) => g.changes.map((c) => c.entryId)).sort()).toEqual(['C2', 'C4', 'C5', 'C6']);
+    expect(selectBetDiff(closed, 'NOPE')).toBeNull();
+  });
+
+  it('diffValueText renders untyped field values compactly', () => {
+    expect(diffValueText(null)).toBe('—');
+    expect(diffValueText(['P1', 'P2'])).toBe('P1, P2');
+    expect(diffValueText({ verdict: 'supported', summary: 'it worked' })).toBe('supported — it worked');
+    expect(diffValueText(base().deliverables[2].spec)).toContain('Rant → Questions');
+    expect(diffValueText({ a: 1 })).toBe('{"a":1}');
   });
 
   it('scopes to the requested root', () => {

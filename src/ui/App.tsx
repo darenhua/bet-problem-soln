@@ -3,14 +3,17 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ArtifactRef, State } from '../core/types';
 import {
-  entrySnippet, observationText, renderStartPrompt, selectBets, selectBetView, selectFollowups, selectPending, selectTree,
+  diffValueText, entrySnippet, observationText, renderStartPrompt, selectBetDiff, selectBets, selectBetView, selectFollowups, selectPending, selectTree,
   type BetFilter, type BetView as BetViewModel, type PromptInput, type TreeRow,
 } from '../core/select';
 
-type StateResponse = { state: State; spool: number; workspace?: string };
+/** `instance` identifies the server process; older servers omit it (docs/CONTRACTS.md GET /state). */
+type StateResponse = { state: State; spool: number; workspace?: string; instance?: string };
 type Workspace = {
   status: 'loading' | 'error' | 'ready';
   data: StateResponse | null;
+  /** Bumps when the server instance changes, so the page remounts from the fresh state. */
+  generation: number;
   error: string | null;
   lastRefresh: Date | null;
   stale: boolean;
@@ -26,9 +29,14 @@ const POLL_MS = 1000;
 const STALE_MS = 5000;
 const WORKSPACE_PLACEHOLDER = '<workspace>';
 
-/** Polls GET /state every second (conditional on revision) and holds the page's selection. */
+/**
+ * Polls GET /state every second and holds the page's selection. The poll is conditional (since/spool, plus instance
+ * when the server reports one): a 304 only means "unchanged" for the same server instance, so a restarted server whose
+ * revision happens to match still answers 200, and a new instance drops the cached state.
+ */
 export function useWorkspace(): Workspace {
   const [data, setData] = useState<StateResponse | null>(null);
+  const [generation, setGeneration] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -37,6 +45,7 @@ export function useWorkspace(): Workspace {
   const [filter, setFilter] = useState<BetFilter>('active');
   const revision = useRef<number | null>(null);
   const spool = useRef<number>(0);
+  const instance = useRef<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -46,7 +55,8 @@ export function useWorkspace(): Workspace {
       if (busy) return;
       busy = true;
       try {
-        const q = revision.current === null ? '' : `?since=${revision.current}&spool=${spool.current}`;
+        const q = revision.current === null ? ''
+          : `?since=${revision.current}&spool=${spool.current}${instance.current !== null ? `&instance=${encodeURIComponent(instance.current)}` : ''}`;
         const res = await fetch(`/state${q}`, { cache: 'no-store' });
         if (!alive) return;
         if (res.status === 304) {
@@ -55,6 +65,13 @@ export function useWorkspace(): Workspace {
         } else if (res.ok) {
           const body = (await res.json()) as StateResponse;
           if (!alive) return;
+          const next = typeof body.instance === 'string' && body.instance ? body.instance : null;
+          if (instance.current !== null && next !== instance.current) {
+            // Another server process: nothing cached from the old one applies. Replace the state with this body and
+            // remount the page (new key) so no view or copy-prompt state carries over from the old instance.
+            setGeneration((g) => g + 1);
+          }
+          instance.current = next;
           revision.current = body.state.revision;
           spool.current = body.spool;
           setData(body);
@@ -76,7 +93,7 @@ export function useWorkspace(): Workspace {
 
   const stale = !!lastRefresh && now - lastRefresh.getTime() > STALE_MS;
   const status: Workspace['status'] = data ? 'ready' : error ? 'error' : 'loading';
-  return { status, data, error, lastRefresh, stale, selectedNodeId, selectNode, selectedBetId, selectBet, filter, setFilter };
+  return { status, data, generation, error, lastRefresh, stale, selectedNodeId, selectNode, selectedBetId, selectBet, filter, setFilter };
 }
 
 // ---------------------------------------------------------------- helpers (render-only)
@@ -158,7 +175,7 @@ export function App() {
         <main className="message"><p>Could not read <code>GET /state</code>: {error}. Retrying every second; start the server with <code>bin/org serve</code>.</p></main>
       )}
       {state && (
-        <main className="layout">
+        <main className="layout" key={ws.generation}>
           <Tree state={state} selectedNodeId={ws.selectedNodeId} selectNode={ws.selectNode} selectBet={ws.selectBet} prompt={prompt} />
           <div className="right">
             <BetList state={state} filter={ws.filter} setFilter={ws.setFilter} selectedBetId={ws.selectedBetId} selectBet={ws.selectBet} prompt={prompt} selectedNodeId={ws.selectedNodeId} />
@@ -435,6 +452,8 @@ function BetView({ state, betId, prompt, selectBet }: { state: State; betId: str
         <p>Proposed (not yet reconciled): {entrySnippet(v.proposedReview)}</p>
       ) : <p className="muted">No review yet.</p>}
 
+      <TreeDiffSection state={state} betId={betId} />
+
       {(v.pending.length > 0 || v.followups.length > 0 || v.blockers.length > 0) && (<>
         <h3>Pending and blockers</h3>
         <ul className="plain">
@@ -443,5 +462,66 @@ function BetView({ state, betId, prompt, selectBet }: { state: State; betId: str
         </ul>
       </>)}
     </section>
+  );
+}
+
+// ---------------------------------------------------------------- tree diff (read-only)
+
+/** SPEC §7 "Latest tree diff", §7.1 Closed "tree diff": material changes by stable ID with reason, fields and sources, plus results. */
+export function TreeDiffSection({ state, betId }: { state: State; betId: string }) {
+  const d = selectBetDiff(state, betId);
+  if (!d) return null;
+  const own = new Set(d.fromThisBet);
+  const count = d.groups.reduce((n, g) => n + g.changes.length, 0);
+  const window = `entries ${d.fromSeq + 1}–${d.toSeq ?? 'now'}`;
+  const bet = state.bets.find((b) => b.id === betId);
+  return (
+    <>
+      <h3>{d.closed ? 'Tree diff during this bet' : 'Latest tree diff'}</h3>
+      {count === 0 && d.results.length === 0 ? (
+        <p className="muted">No material tree changes or results under {d.rootId} since this bet started ({window}).</p>
+      ) : (
+        <details className="diff" open={d.closed || bet?.phase === 'review'}>
+          <summary>
+            {count} change{count === 1 ? '' : 's'} to {d.groups.length} item{d.groups.length === 1 ? '' : 's'}{d.results.length > 0 && `, ${d.results.length} result entr${d.results.length === 1 ? 'y' : 'ies'}`}
+            <span className="muted small"> under {d.rootId}, {window}; {own.size} from this bet</span>
+          </summary>
+          <ul className="plain diff-groups">
+            {d.groups.map((g) => (
+              <li key={`${g.entity}:${g.entityId}`} className="diff-group">
+                <div><Badge>{g.entity}</Badge> <strong>{g.title ?? g.entityId}</strong> <code className="muted">{g.entityId}</code></div>
+                <ul className="plain">
+                  {g.changes.map((c) => (
+                    <li key={c.entryId} className={`diff-change ${own.has(c.entryId) ? 'own' : ''}`}>
+                      <div className="small">
+                        {c.created ? <Badge tone="ok">created</Badge> : null} {c.reason}{' '}
+                        <span className="muted">· <code>{c.entryId}</code> #{c.seq} {new Date(c.at).toLocaleString()}{own.has(c.entryId) && ' · this bet'}</span>
+                      </div>
+                      {c.fields.length > 0 && (
+                        <table className="diff-fields">
+                          <tbody>
+                            {c.fields.map((f) => (
+                              <tr key={f.field}>
+                                <th scope="row">{f.field}</th>
+                                <td>{c.created ? <span className="diff-after">{diffValueText(f.after)}</span> : <><span className="diff-before">{diffValueText(f.before)}</span> → <span className="diff-after">{diffValueText(f.after)}</span></>}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                      {c.sourceIds.length > 0 && <div className="small muted">sources: {c.sourceIds.map((id, i) => <span key={id}>{i > 0 && ', '}<code>{id}</code></span>)}</div>}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+          {d.results.length > 0 && (<>
+            <h4>Results recorded</h4>
+            <ul className="plain small">{d.results.map((e) => <li key={e.id}><code>{e.id}</code> {entrySnippet(e)}</li>)}</ul>
+          </>)}
+        </details>
+      )}
+    </>
   );
 }

@@ -1,0 +1,393 @@
+{
+  "schemaVersion": 1,
+  "revision": 0,
+  "nodes": [
+    {
+      "id": "G1",
+      "parentId": null,
+      "kind": "goal",
+      "title": "Communicate meaningful ideas faithfully with less effort",
+      "problem": "Translating messy thinking into purposeful writing is cognitively expensive.",
+      "rationale": "Help people make meaningful ideas usable by others.",
+      "context": "User wants a feedback-aware writing agent; actual human benefit remains unknown. BEH, CAP and Jev are undefined.",
+      "candidateSolution": "Explore a writing workflow that learns from feedback.",
+      "dependsOnIds": [],
+      "criterion": "Target users complete a comparable real writing task with at least as much fidelity and less effort than baseline.",
+      "verificationScope": "Initial pilot; refine criterion in a bet.",
+      "stage": "framed",
+      "evidenceIds": []
+    },
+    {
+      "id": "P1",
+      "parentId": "G1",
+      "kind": "subproblem",
+      "title": "Clarify intent with low effort",
+      "problem": "Raw thinking omits consequential intent; excessive questioning can become a burden.",
+      "rationale": "Faithful writing depends on recovering intent without exhausting the writer.",
+      "context": "Natural rants and conversation; which questions matter remains unknown.",
+      "candidateSolution": "Explore asking consequential questions.",
+      "dependsOnIds": [],
+      "criterion": "Representative users confirm intent is captured and can proceed without burdensome clarification.",
+      "verificationScope": "Initial pilot; refine criterion in a bet.",
+      "stage": "framed",
+      "evidenceIds": []
+    },
+    {
+      "id": "F1",
+      "parentId": "P1",
+      "kind": "flow",
+      "title": "Turn rant into a usable intent brief",
+      "problem": "A user needs to inspect and correct meaning before drafting.",
+      "rationale": "An explicit brief helps downstream drafting.",
+      "context": "No prototype evidence yet.",
+      "candidateSolution": "Rant → selected questions → editable intent brief.",
+      "dependsOnIds": [],
+      "criterion": "Given a real rant, participant confirms/corrects the brief and continues.",
+      "verificationScope": "Initial pilot; refine criterion in a bet.",
+      "stage": "framed",
+      "evidenceIds": []
+    },
+    {
+      "id": "P2",
+      "parentId": "G1",
+      "kind": "subproblem",
+      "title": "Translate intent into purposeful writing",
+      "problem": "A draft may be fluent but misrepresent the writer’s intention.",
+      "rationale": "The draft must communicate the idea faithfully.",
+      "context": "No user feedback yet.",
+      "candidateSolution": "Generate a draft from clarified meaning and revise on feedback.",
+      "dependsOnIds": [],
+      "criterion": "Target participant recognizes intended meaning in the draft and can complete a relevant task.",
+      "verificationScope": "Initial pilot; refine criterion in a bet.",
+      "stage": "framed",
+      "evidenceIds": []
+    },
+    {
+      "id": "F2",
+      "parentId": "P2",
+      "kind": "flow",
+      "title": "Draft, review, and revise",
+      "problem": "A person needs to compare the draft with their actual intended meaning.",
+      "rationale": "Visible correction and revision enable validation.",
+      "context": "Feedback/eval mechanics unspecified.",
+      "candidateSolution": "Draft → explicit feedback → revised writing.",
+      "dependsOnIds": [
+        "F1"
+      ],
+      "criterion": "Participant can provide a correction and see the corresponding intended change.",
+      "verificationScope": "Initial pilot; refine criterion in a bet.",
+      "stage": "framed",
+      "evidenceIds": []
+    },
+    {
+      "id": "P3",
+      "parentId": "G1",
+      "kind": "subproblem",
+      "title": "Turn feedback into reusable communication criteria",
+      "problem": "Useful feedback may be lost between writing iterations.",
+      "rationale": "Feedback reuse is required for the longer-term learning mechanism.",
+      "context": "BEH/CAP remain undefined.",
+      "candidateSolution": "Explore accepted, reusable criteria.",
+      "dependsOnIds": [],
+      "criterion": "Feedback from one task yields accepted criteria that can be applied to another task.",
+      "verificationScope": "Initial pilot; refine criterion in a bet.",
+      "stage": "framed",
+      "evidenceIds": []
+    },
+    {
+      "id": "S1",
+      "parentId": "P3",
+      "kind": "system",
+      "title": "Preserve accepted criteria across revisions",
+      "problem": "Accepted communication criteria need to remain available.",
+      "rationale": "The next review must be able to use prior accepted feedback.",
+      "context": "Implementation unspecified.",
+      "candidateSolution": "Candidate: versioned criteria retrieval.",
+      "dependsOnIds": [],
+      "criterion": "Representative technical fixtures show correct criteria retained/retrieved.",
+      "verificationScope": "Defined technical fixtures only.",
+      "stage": "framed",
+      "evidenceIds": []
+    },
+    {
+      "id": "C1",
+      "parentId": "S1",
+      "kind": "component",
+      "title": "Assess draft against a criterion",
+      "problem": "A bounded criterion assessment is needed for inspection.",
+      "rationale": "Support feedback-aware evaluation.",
+      "context": "Mechanism not defined by user.",
+      "candidateSolution": "",
+      "dependsOnIds": [],
+      "criterion": "Agree fixtures and verify attributable criterion assessments.",
+      "verificationScope": "Not yet specified.",
+      "stage": "open",
+      "evidenceIds": []
+    },
+    {
+      "id": "P4",
+      "parentId": "G1",
+      "kind": "subproblem",
+      "title": "Improve writing using accumulated feedback",
+      "problem": "The next draft may not benefit from feedback on previous writing.",
+      "rationale": "The learning loop should transfer useful criteria.",
+      "context": "Learning mechanism unknown.",
+      "candidateSolution": "Candidate: use accepted criteria in subsequent drafting/review.",
+      "dependsOnIds": [
+        "P3"
+      ],
+      "criterion": "A subsequent relevant task shows improvement attributable to reusable criteria.",
+      "verificationScope": "Initial pilot; refine criterion in a bet.",
+      "stage": "framed",
+      "evidenceIds": []
+    }
+  ],
+  "bets": [
+    {
+      "id": "B-SAT",
+      "rootId": "G1",
+      "targetNodeId": "G1",
+      "scopeNodeIds": [
+        "G1",
+        "P1",
+        "F1",
+        "P2",
+        "F2",
+        "P3",
+        "S1",
+        "P4"
+      ],
+      "title": "Saturday writing-agent outcome",
+      "hypothesis": "A workflow that learns reusable communication criteria from feedback improves on a generic writing assistant.",
+      "protocol": {
+        "task": "Participant brings a real idea; compare usual approach and prototype on comparable tasks if feasible; record assistance.",
+        "baseline": "Participant’s usual generic AI writing approach; confirm before run.",
+        "successCriterion": "Provisional: participant completes task and rates fidelity at least as high with less effort; define effort measure before freezing.",
+        "questions": [
+          {
+            "id": "Q1",
+            "text": "What changed about the draft?"
+          },
+          {
+            "id": "Q2",
+            "text": "Which question felt unnecessary?"
+          },
+          {
+            "id": "Q3",
+            "text": "What would prevent using it again?"
+          }
+        ],
+        "metrics": [
+          {
+            "id": "M1",
+            "name": "Elapsed task time",
+            "unit": "minutes",
+            "method": "Time each comparable task if possible; otherwise null.",
+            "criterion": "Less time without lower fidelity."
+          },
+          {
+            "id": "M2",
+            "name": "Clarification turns",
+            "unit": "turns",
+            "method": "Count actual clarification turns.",
+            "criterion": "Inspect burden alongside assistance."
+          },
+          {
+            "id": "M3",
+            "name": "Fidelity rating",
+            "unit": "1–5",
+            "method": "Participant rates both drafts if possible.",
+            "criterion": "At least as high as baseline."
+          }
+        ]
+      },
+      "dueAt": null,
+      "phase": "explore",
+      "planVersion": 1,
+      "startSeq": 0,
+      "nextAction": "Confirm a real participant and compare minimal prototype directions.",
+      "review": null,
+      "kind": "outcome",
+      "outcome": "They produce writing that faithfully communicates their intent with less effort."
+    },
+    {
+      "id": "B-QUEST",
+      "rootId": "G1",
+      "targetNodeId": "P1",
+      "scopeNodeIds": [
+        "P1",
+        "F1"
+      ],
+      "title": "Compare question strategies",
+      "hypothesis": "Consequential questions improve the brief without unnecessary burden.",
+      "protocol": {
+        "task": "Compare two question variants on identical fixture rants.",
+        "baseline": "Fixed-question variant",
+        "successCriterion": "Review consequential differences in brief and count turns; no user-value claim.",
+        "questions": [],
+        "metrics": []
+      },
+      "dueAt": null,
+      "phase": "explore",
+      "planVersion": 1,
+      "startSeq": 0,
+      "nextAction": "Build rough comparison.",
+      "review": null,
+      "kind": "output",
+      "outputGoal": "A reviewable question-strategy prototype and comparison.",
+      "supportsDeliverableId": "D-FLOW"
+    },
+    {
+      "id": "B-STORY",
+      "rootId": "G1",
+      "targetNodeId": "P2",
+      "scopeNodeIds": [
+        "P2",
+        "F2"
+      ],
+      "title": "Compare demo stories",
+      "hypothesis": "A real before-and-after example communicates the distinction better than technical explanation.",
+      "protocol": {
+        "task": "Rehearse two scripts with a peer and ask for their explanation back.",
+        "baseline": "Technical explanation",
+        "successCriterion": "Peer can accurately explain the intended benefit.",
+        "questions": [],
+        "metrics": []
+      },
+      "dueAt": null,
+      "phase": "explore",
+      "planVersion": 1,
+      "startSeq": 0,
+      "nextAction": "Draft and rehearse two short scripts.",
+      "review": null,
+      "kind": "output",
+      "outputGoal": "A concise reviewed demo narrative.",
+      "supportsDeliverableId": "D-COMM"
+    }
+  ],
+  "deliverables": [
+    {
+      "id": "D-PERSON",
+      "betId": "B-SAT",
+      "spec": {
+        "kind": "person",
+        "audience": "Peer who has meaningful ideas and struggles to communicate them",
+        "candidate": "",
+        "outreach": "Ask a peer to bring a real idea.",
+        "sessionTime": null
+      },
+      "acceptance": [
+        "Participant and actual writing task confirmed."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    },
+    {
+      "id": "D-COMM",
+      "betId": "B-SAT",
+      "spec": {
+        "kind": "communication",
+        "understand": "The writing workflow preserves intended meaning and improves through feedback.",
+        "feel": "Understood rather than forced to organize every thought.",
+        "story": "Live before-and-after.",
+        "format": "Short live demo"
+      },
+      "acceptance": [
+        "Peer can explain intended benefit after rehearsal."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    },
+    {
+      "id": "D-FLOW",
+      "betId": "B-SAT",
+      "spec": {
+        "kind": "flow",
+        "steps": [
+          "Rant",
+          "Questions",
+          "Writing",
+          "Review",
+          "Eval",
+          "Improved writing"
+        ],
+        "solutions": [
+          {
+            "nodeId": "F1",
+            "approach": "Explore a correctable intent brief."
+          },
+          {
+            "nodeId": "F2",
+            "approach": "Expose draft and feedback-driven revision."
+          },
+          {
+            "nodeId": "S1",
+            "approach": "Explore preserving accepted criteria; BEH/CAP undefined."
+          }
+        ]
+      },
+      "acceptance": [
+        "Representative task can complete; draft and revision visible."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    },
+    {
+      "id": "D-CTA",
+      "betId": "B-SAT",
+      "spec": {
+        "kind": "cta",
+        "ask": "Bring a real idea, try the flow, and consider another task.",
+        "behaviorToObserve": "Completion, response and actual subsequent use distinguished."
+      },
+      "acceptance": [
+        "Neutral task instructions and exact ask prepared."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    },
+    {
+      "id": "D-QUEST",
+      "betId": "B-QUEST",
+      "spec": {
+        "kind": "artifact",
+        "desiredOutput": "Two comparable question strategy prototypes",
+        "approach": "Test on same fixture rants",
+        "format": "Prototype and review"
+      },
+      "acceptance": [
+        "Comparison preserves input and records changes in output."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    },
+    {
+      "id": "D-STORY",
+      "betId": "B-STORY",
+      "spec": {
+        "kind": "artifact",
+        "desiredOutput": "Reviewed demo narrative",
+        "approach": "Rehearse two rough scripts",
+        "format": "Markdown script"
+      },
+      "acceptance": [
+        "Peer comprehension recorded."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    }
+  ],
+  "entries": []
+}

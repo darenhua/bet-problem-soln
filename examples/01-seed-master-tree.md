@@ -35,7 +35,7 @@ First preserve the raw rant as a report (`bin/org submit rant.json`); it becomes
 {"kind":"context","text":"Seed rant (verbatim): I want to build a writing agent that turns rants and conversations into structured, purposeful communication. ... BEH and CAP matter but I'll define them later. ...","refs":[]}
 ```
 
-The tree manager then proposes the outline and reads it back. If the user corrects it, the correction becomes another `context` report (say `E-2`), and the next proposed batch is a new full batch on the current revision with a fresh `requestId`, citing `E-1` and `E-2` in `sourceIds`. Nothing is applied until the user accepts. Then the tree manager applies every node in one batch (`bin/org apply seed.json`) and acks every report it handled, one ack per report. Two nodes are shown; the other seven follow the same shape in the same `commands` list.
+The tree manager then proposes the outline and reads it back. If the user corrects it, the correction becomes another `context` report (say `E-2`), and the next proposed batch is a new full batch on the current revision with a fresh `requestId`, citing `E-1` and `E-2` in `sourceIds`. Nothing is applied until the user accepts. Then the tree manager applies every node in one batch (`bin/org apply seed.json`; the batch carries no `actor`, the CLI adds it from the binding) and acks every report it handled, one ack per report. Two nodes are shown; the other seven follow the same shape in the same `commands` list.
 
 <!-- schema: ApplyBatch -->
 ```json

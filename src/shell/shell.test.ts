@@ -159,11 +159,74 @@ describe('json persistence', () => {
     const dead = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))']).stdout.toString();
     fs.writeFileSync(paths(ws2).lock, dead);
     const s = await serve(ws2);
-    expect(fs.readFileSync(paths(ws2).lock, 'utf8')).toBe(String(process.pid));
+    expect(fs.readFileSync(paths(ws2).lock, 'utf8')).toMatch(new RegExp(`^${process.pid} [0-9a-f]{16}$`));
     await s.close();
     expect(fs.existsSync(paths(ws2).lock)).toBe(false);
     expect(fs.existsSync(paths(ws2).server)).toBe(false);
   });
+
+  it('stale-lock race: a server that judged the lock stale cannot move the winner\'s fresh lock; release is owner-only', () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    const lock = paths(ws).lock;
+    const dead = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))']).stdout.toString();
+    fs.writeFileSync(lock, dead);
+    let winnerRelease: (() => void) | undefined;
+    // The loser sees the dead pid; before it moves the lock away, the winner takes over.
+    expect(() => acquireLock(ws, { afterStaleCheck: (seen) => {
+      expect(seen).toBe(dead);
+      winnerRelease = acquireLock(ws);
+    } })).toThrow(ShellError);
+    const winnerContent = fs.readFileSync(lock, 'utf8');
+    expect(winnerContent).toMatch(new RegExp(`^${process.pid} [0-9a-f]{16}$`));
+    expect(fs.readdirSync(paths(ws).dir).filter((n) => n.includes('.stale-'))).toEqual([]);
+    // The winner holds the lock: a fresh attempt is refused.
+    expect(() => acquireLock(ws)).toThrow(/holds/);
+
+    // release() removes only its own lock: a foreign lock (same pid, other token) survives.
+    fs.writeFileSync(lock, `${process.pid} 0000000000000000`);
+    winnerRelease!();
+    expect(fs.readFileSync(lock, 'utf8')).toBe(`${process.pid} 0000000000000000`);
+    fs.unlinkSync(lock);
+
+    // Two takeovers of the same stale lock in sequence: the second sees a live holder.
+    fs.writeFileSync(lock, dead);
+    const a = acquireLock(ws);
+    expect(() => acquireLock(ws)).toThrow(/holds/);
+    a();
+    expect(fs.existsSync(lock)).toBe(false);
+  });
+
+  it('concurrent processes taking over one stale lock: exactly one wins', async () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    const dead = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))']).stdout.toString();
+    fs.writeFileSync(paths(ws).lock, dead);
+    const script = `
+      import { acquireLock } from ${JSON.stringify(path.join(ROOT, 'src/shell/json.ts'))};
+      const go = Number(process.argv[2]);
+      while (Date.now() < go) {}
+      try {
+        const r = acquireLock(process.argv[1]);
+        process.stdout.write('won');
+        // Hold the lock until the parent has every other result (it closes our stdin).
+        process.stdin.on('end', () => { r(); process.exit(0); });
+        process.stdin.resume();
+      } catch (e) { process.stdout.write('lost:' + e.code); process.exit(0); }
+    `;
+    const tsx = path.join(ROOT, 'node_modules/.bin/tsx');
+    const go = Date.now() + 1500;
+    const children = Array.from({ length: 4 }, () => spawn(tsx, ['--input-type=module', '-e', script, ws, String(go)], { cwd: ROOT }));
+    const got: string[] = children.map(() => '');
+    const releaseAll = () => { if (got.every((o) => o.length > 0)) for (const c of children) c.stdin.end(); };
+    const outs = await Promise.all(children.map((c, i) => new Promise<string>((resolve) => {
+      c.stdout.on('data', (d) => { got[i] += d; releaseAll(); });
+      c.on('close', () => resolve(got[i]));
+    })));
+    expect(outs.filter((o) => o === 'won')).toHaveLength(1);
+    expect(outs.filter((o) => o === 'lost:locked')).toHaveLength(3);
+    expect(fs.existsSync(paths(ws).lock)).toBe(false); // the winner released its own lock; no loser deleted it early
+  }, 20000);
 
   it('spool files are unique per request id and filesystem-safe', () => {
     const ws = makeWs();
@@ -176,6 +239,32 @@ describe('json persistence', () => {
     expect(items).toHaveLength(2);
     for (const i of items) expect(path.dirname(i.file)).toBe(paths(ws).pending);
     expect(fs.statSync(items[0].file).mode & 0o777).toBe(0o600);
+  });
+
+  it('the spool is ordered by a stable key: re-spooling an id keeps its place; legacy bare files still read', () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    const req = (requestId: string) => ({ actor: { sessionId: 's', role: 'execution' as const }, requestId, commands: [{ type: 'submit' as const, scope: {}, payload: { kind: 'context' as const, text: requestId, refs: [] } }] });
+    // A legacy file written before the envelope: a bare ApplyRequest, oldest by mtime.
+    const legacy = path.join(paths(ws).pending, 'legacy.json');
+    fs.writeFileSync(legacy, JSON.stringify(req('legacy')));
+    const past = new Date(Date.now() - 60_000);
+    fs.utimesSync(legacy, past, past);
+    const t = new Date();
+    spoolWrite(ws, req('a'), t);
+    spoolWrite(ws, req('b'), t); // same clock: still after a
+    spoolWrite(ws, req('c'), t);
+    const order = () => spoolList(ws).map((i) => i.request!.requestId);
+    expect(order()).toEqual(['legacy', 'a', 'b', 'c']);
+    // Re-spool a (and touch its mtime into the future): it keeps its place.
+    spoolWrite(ws, req('a'), new Date(Date.now() + 60_000));
+    const future = new Date(Date.now() + 120_000);
+    fs.utimesSync(path.join(paths(ws).pending, 'a.json'), future, future);
+    spoolWrite(ws, req('legacy'));
+    expect(order()).toEqual(['legacy', 'a', 'b', 'c']);
+    const env = JSON.parse(fs.readFileSync(path.join(paths(ws).pending, 'b.json'), 'utf8'));
+    expect(env).toMatchObject({ spooledAt: t.toISOString(), request: { requestId: 'b' } });
+    expect(Number.isSafeInteger(env.seq)).toBe(true);
   });
 });
 
@@ -284,19 +373,36 @@ describe('server + CLI against the real reducer', () => {
     expect((await fetch(`http://127.0.0.1:${s.port}/apply`)).status).toBe(405);
   });
 
-  it('GET /state carries workspace and spool; ?since=<revision> answers 304', async () => {
+  it('GET /state carries workspace, spool and instance; 304 only with the same instance, revision and spool', async () => {
     const ws = makeWs();
-    const s = await serve(ws);
+    let s = await serve(ws);
     const r0 = await fetch(`http://127.0.0.1:${s.port}/state`);
     const body = await r0.json();
     expect(body).toMatchObject({ spool: 0, workspace: paths(ws).workspace });
     expect(body.state.revision).toBe(0);
-    expect((await fetch(`http://127.0.0.1:${s.port}/state?since=0`)).status).toBe(304);
+    expect(body.instance).toMatch(/^[0-9a-f]{16}$/);
+    expect(body.instance).toBe(s.instance);
+    const st = (q: string) => fetch(`http://127.0.0.1:${s.port}/state?${q}`).then((r) => r.status);
+    const inst = body.instance as string;
+    expect(await st(`since=0&spool=0&instance=${inst}`)).toBe(304);
+    expect(await st('since=0&spool=0')).toBe(200); // no instance: always 200
+    expect(await st('since=0')).toBe(200);
+    expect(await st('since=0&spool=0&instance=deadbeefdeadbeef')).toBe(200); // another instance
+    expect(await st(`since=0&spool=0&instance=`)).toBe(200);
+    expect(await st(`since=0&spool=1&instance=${inst}`)).toBe(200); // spool changed
     await cli(['submit', '-', '--as', 'execution', '--session', 'e', '--workspace', ws], { stdin: ctx('x') });
-    const r1 = await fetch(`http://127.0.0.1:${s.port}/state?since=0`);
+    const r1 = await fetch(`http://127.0.0.1:${s.port}/state?since=0&spool=0&instance=${inst}`);
     expect(r1.status).toBe(200);
     expect((await r1.json()).state.revision).toBe(1);
-    expect((await fetch(`http://127.0.0.1:${s.port}/state?since=1`)).status).toBe(304);
+    expect(await st(`since=1&spool=0&instance=${inst}`)).toBe(304);
+    // After a restart the old instance id no longer 304s, though revision and spool match.
+    await s.close();
+    servers.length = 0;
+    s = await serve(ws);
+    expect(await st(`since=1&spool=0&instance=${inst}`)).toBe(200);
+    const fresh = await (await fetch(`http://127.0.0.1:${s.port}/state`)).json();
+    expect(fresh.instance).not.toBe(inst);
+    expect(await st(`since=1&spool=0&instance=${fresh.instance}`)).toBe(304);
   });
 
   it('restart restores state, receipts and pending reports', async () => {
@@ -379,26 +485,126 @@ describe('server + CLI against the real reducer', () => {
     expect(texts).toEqual(['offline one', 'offline two']); // oldest first, once each
   });
 
-  it('sync deletes a spooled request the server already has (200 replayed) and keeps a 409 conflict', async () => {
+  it('a live submit replays older spooled reports first, so it commits last', async () => {
     const ws = makeWs();
     initWorkspace(ws);
     await attachPair(ws);
-    await cli(['submit', '-', '--session', 'ex', '--request-id', 'same', '--workspace', ws], { stdin: ctx('A') });
-    await cli(['submit', '-', '--session', 'ex', '--request-id', 'clash', '--workspace', ws], { stdin: ctx('B') });
+    const ts = (stateId: string, at: string) => JSON.stringify({ kind: 'ticket_state', before: null, after: { id: 'DRE-1', stateId, name: stateId, type: 'started', updatedAt: at } });
+    expect((await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ts('todo', 't1') })).out.spooled).toBe(true);
+    expect((await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ts('doing', 't2') })).out.spooled).toBe(true);
     await serve(ws);
-    // A successful submit first lands live, then replays the spool (SPEC §4.2 "next successful report"):
-    // live 'clash' (different payload) lands; the spooled 'same' replays (deleted); the spooled 'clash' is a 409 and stays.
-    const live = await cli(['submit', '-', '--session', 'ex', '--request-id', 'clash', '--workspace', ws], { stdin: ctx('different') });
-    expect(live.out).toMatchObject({ spooled: false, spoolReplayed: 1, spoolRemaining: 1 });
-    const again = await cli(['submit', '-', '--session', 'ex', '--request-id', 'same', '--workspace', ws], { stdin: ctx('A') });
-    expect(again.out.replayed).toBe(true);
-    const sync = await cli(['sync', '--workspace', ws]);
-    expect(sync.out.replayed).toBe(0);
-    expect(sync.out.remaining).toBe(1);
-    expect(sync.out.errors).toHaveLength(1);
-    expect(sync.out.errors[0]).toMatchObject({ requestId: 'clash', code: 'conflict' });
-    expect(loadDoc(ws).state.entries).toHaveLength(2);
+    const live = await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ts('done', 't3') });
+    expect(live.code).toBe(0);
+    expect(live.out).toMatchObject({ spooled: false, replayed: false, revision: 3, spoolReplayed: 2, spoolRemaining: 0 });
+    const entries = loadDoc(ws).state.entries;
+    expect(entries.map((e) => (e.data as any).payload.after.stateId)).toEqual(['todo', 'doing', 'done']);
+    expect(entries.at(-1)!.id).toBe(live.out.entryId);
   });
+
+  it('a submit whose request is already spooled takes its result from the replay, not a second post', async () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    await attachPair(ws);
+    const first = await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('same') });
+    expect(first.out.spooled).toBe(true);
+    await serve(ws);
+    const again = await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('same') });
+    expect(again.out).toMatchObject({ spooled: false, replayed: false, revision: 1, spoolReplayed: 1, spoolRemaining: 0, requestId: first.out.requestId });
+    expect(loadDoc(ws).state.entries).toHaveLength(1);
+  });
+
+  it('a spooled request that lands during replay is reported as landed even if a later item stops the replay', async () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    await attachPair(ws);
+    const first = await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('same') });
+    await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('later') });
+    let saves = 0;
+    const ops: FsOps = { ...realFs, renameSync: (from, to) => { if (to === paths(ws).doc && ++saves > 1) throw new Error('disk full'); return realFs.renameSync(from, to); } };
+    await serve(ws, { fsOps: ops });
+    const again = await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('same') });
+    expect(again.out).toMatchObject({ spooled: false, replayed: false, revision: 1, spoolReplayed: 1, spoolRemaining: 1, requestId: first.out.requestId });
+    expect(spoolList(ws).map((i) => (i.request!.commands[0] as any).payload.text)).toEqual(['later']);
+  });
+
+  it('with the server unreachable, a submit is spooled behind the older reports', async () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    await attachPair(ws);
+    await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('one') });
+    await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('two') });
+    const three = await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('three') });
+    expect(three.out).toMatchObject({ spooled: true, spoolReplayed: 0, spoolRemaining: 3 });
+    expect(spoolList(ws).map((i) => (i.request!.commands[0] as any).payload.text)).toEqual(['one', 'two', 'three']);
+    // Re-spooling "one" does not move it behind "three".
+    await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('one') });
+    expect(spoolList(ws).map((i) => (i.request!.commands[0] as any).payload.text)).toEqual(['one', 'two', 'three']);
+    await serve(ws);
+    expect((await cli(['sync', '--workspace', ws])).out).toEqual({ replayed: 3, remaining: 0, errors: [] });
+    expect(loadDoc(ws).state.entries.map((e) => (e.data as any).payload.text)).toEqual(['one', 'two', 'three']);
+  });
+
+  it('sync moves a 4xx-rejected request to pending/rejected/ and goes on; a 200 replayed is deleted', async () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    await attachPair(ws);
+    await cli(['submit', '-', '--session', 'ex', '--request-id', 'clash', '--workspace', ws], { stdin: ctx('B') });
+    await cli(['submit', '-', '--session', 'ex', '--request-id', 'same', '--workspace', ws], { stdin: ctx('A') });
+    await cli(['submit', '-', '--session', 'ex', '--request-id', 'after', '--workspace', ws], { stdin: ctx('C') });
+    fs.writeFileSync(path.join(paths(ws).pending, 'junk.json'), '{ not json');
+    const s = await serve(ws);
+    // The server already has 'same' (200 replayed) and a different payload under 'clash' (409).
+    const post = (requestId: string, text: string) => fetch(`http://127.0.0.1:${s.port}/apply`, { method: 'POST', body: JSON.stringify({ actor: { sessionId: 'ex', role: 'execution' }, requestId, commands: [{ type: 'submit', scope: {}, payload: { kind: 'context', text, refs: [] } }] }) });
+    expect((await post('clash', 'different')).status).toBe(200);
+    expect((await post('same', 'A')).status).toBe(200);
+    const sync = await cli(['sync', '--workspace', ws]);
+    expect(sync.out).toMatchObject({ replayed: 2, remaining: 0 });
+    expect(sync.out.unreachable).toBeUndefined();
+    expect(sync.out.errors).toHaveLength(2);
+    const clash = sync.out.errors.find((e: any) => e.requestId === 'clash');
+    expect(clash).toMatchObject({ code: 'conflict', status: 409, rejected: path.join(paths(ws).pending, 'rejected', 'clash.json') });
+    expect(JSON.parse(fs.readFileSync(clash.rejected, 'utf8'))).toMatchObject({ status: 409, error: { code: 'conflict' }, original: { request: { requestId: 'clash' } } });
+    expect(sync.out.errors.find((e: any) => e.file.endsWith('junk.json'))).toMatchObject({ code: 'invalid' });
+    expect(fs.existsSync(path.join(paths(ws).pending, 'rejected', 'junk.json'))).toBe(true);
+    expect(loadDoc(ws).state.entries.map((e) => (e.data as any).payload.text)).toEqual(['different', 'A', 'C']);
+    expect((await (await fetch(`http://127.0.0.1:${s.port}/state`)).json()).spool).toBe(0);
+    expect((await cli(['sync', '--workspace', ws])).out).toEqual({ replayed: 0, remaining: 0, errors: [] });
+  });
+
+  it('sync stops at a 5xx and keeps that request and the ones after it', async () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    await attachPair(ws);
+    await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('one') });
+    await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('two') });
+    const ops: FsOps = { ...realFs, renameSync: (from, to) => { if (to === paths(ws).doc) throw new Error('disk full'); return realFs.renameSync(from, to); } };
+    await serve(ws, { fsOps: ops });
+    const sync = await cli(['sync', '--workspace', ws]);
+    expect(sync.out).toMatchObject({ replayed: 0, remaining: 2 });
+    expect(sync.out.unreachable).toContain('500');
+    expect(sync.out.errors).toHaveLength(1);
+    expect(sync.out.errors[0]).toMatchObject({ status: 500, code: 'internal' });
+    expect(fs.existsSync(path.join(paths(ws).pending, 'rejected'))).toBe(false);
+  });
+
+  it('a body over the limit gets a 413 the client actually receives, and submit does not spool it', async () => {
+    const ws = makeWs();
+    const s = await serve(ws);
+    const big = 'x'.repeat(8 * 1024 * 1024 + 1024);
+    for (let i = 0; i < 3; i++) {
+      const r = await fetch(`http://127.0.0.1:${s.port}/apply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: big });
+      expect(r.status).toBe(413);
+      expect((await r.json()).error.code).toBe('too_large');
+    }
+    for (let i = 0; i < 3; i++) {
+      const r = await cli(['submit', '-', '--as', 'execution', '--session', 'e', '--workspace', ws], { stdin: ctx(big) });
+      expect(r.code).toBe(1);
+      expect(r.err.error.code).toBe('too_large');
+    }
+    expect(spoolList(ws)).toHaveLength(0);
+    // The server still works afterwards.
+    expect((await cli(['submit', '-', '--as', 'execution', '--session', 'e', '--workspace', ws], { stdin: ctx('small') })).out.spooled).toBe(false);
+  }, 30000);
 
   it('apply needs the server', async () => {
     const ws = makeWs();

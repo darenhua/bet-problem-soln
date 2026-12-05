@@ -10,7 +10,7 @@ Run `bin/org pending` and `bin/org read` for unacked reports, relevant existing 
 Separate factual changes, observations, proposed solutions, questions and user decisions. A ticket-state event only establishes workflow state.
 
 ## Reconcile
-Enrich the closest existing nodes before creating new ones; split, merge, move or retire only when this improves the model. Preserve raw reports and unrelated bets, adopt artifacts explicitly by same-root entry ID, and reopen a closed bet (phase explore, execute or review) before changing its design or freezing another run.
+Enrich the closest existing nodes before creating new ones; split, merge, move or retire only when this improves the model. Preserve raw reports and unrelated bets, adopt artifacts explicitly by same-root entry ID, and reopen a closed bet (phase explore, execute or review) before changing its design or freezing another run; after a rejected or inconclusive review that does not close the bet, set phase `review` until the user chooses to iterate (explore or execute) or close.
 
 ## User corrections
 Preserve the correction as a `context` report, restate the corrected intent and keep existing IDs where meanings survive; ask before materially changing the root or past verified scope. Never silently override a human correction with an older report.

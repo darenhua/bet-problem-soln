@@ -10,7 +10,7 @@ import {
 } from './linear'
 import {
   ATTACH_USAGE, TEXT, defaultOrgBin, isOrgSubmitCommand, linkedTickets, parseAttachArgs, parseJson,
-  parseSubmitOutput, reportKindInCommand, resolvePath, wakeText, type Attached, type Binding,
+  parseSubmitOutput, pendingWakeText, reportEntries, reportKindInCommand, resolvePath, wakeText, type Attached, type Binding,
 } from './messenger-core'
 
 type $T = EngineInterface
@@ -66,27 +66,46 @@ async function send($: $T, c: Ctx, text: string): Promise<string[]> {
   }
 }
 
-/** `org submit -` with the report on stdin, then the wake. */
-async function submit($: $T, c: Ctx, report: Report, dedupe?: string): Promise<{ notes: string[]; persisted: boolean }> {
+/**
+ * What a submit did: a new entry, spooled (no entry yet; the CLI could not dedupe it), an entry the
+ * workspace already held (replayed or deduped), or nothing.
+ */
+type Outcome = 'new' | 'spooled' | 'existing' | 'failed'
+
+/** `org submit -` with the report on stdin, then the wake (only for a new entry, and only when `notify`). */
+async function submit($: $T, c: Ctx, report: Report, dedupe?: string, notify = true): Promise<{ notes: string[]; outcome: Outcome }> {
   const args = ['submit', '-', ...(dedupe ? ['--dedupe', dedupe] : [])]
   const r = await runOrg($, c.a.org, c.a.workspace, args, { sid: c.sid, stdin: JSON.stringify(report) })
-  if (!r.ok) return { notes: [TEXT.submitFailed(`the ${report.kind} report`, r.error)], persisted: false }
+  if (!r.ok) return { notes: [TEXT.submitFailed(`the ${report.kind} report`, r.error)], outcome: 'failed' }
   const out = parseSubmitOutput(r.stdout)
-  if (!out) return { notes: [TEXT.submitFailed(`the ${report.kind} report`, 'unreadable CLI output')], persisted: false }
-  if (out.spooled) return { notes: [TEXT.spooled(out.requestId)], persisted: true }
-  if (!out.entryId || out.replayed || out.deduped) return { notes: [], persisted: true }
-  return { notes: await wake($, c, out.entryId, report.kind), persisted: true }
+  if (!out) return { notes: [TEXT.submitFailed(`the ${report.kind} report`, 'unreadable CLI output')], outcome: 'failed' }
+  if (out.spooled) return { notes: [TEXT.spooled(out.requestId)], outcome: 'spooled' }
+  if (!out.entryId || out.replayed || out.deduped) return { notes: [], outcome: 'existing' }
+  return { notes: notify ? await wake($, c, out.entryId, report.kind) : [], outcome: 'new' }
 }
 
-/** Tickets the session was asked to read, and why: after its own save (a fresh change) or for a sync. */
-type Awaiting = Record<string, 'save' | 'sync'>
+/**
+ * Tickets the session was asked to read, and why: after its own save (with that save's `updatedAt`, so the
+ * read gets the same no-op check as the mod's own read) or for a sync.
+ */
+type Awaited = { why: 'save'; savedAt: string | null } | { why: 'sync' }
+type Awaiting = Record<string, Awaited>
 async function getAwaiting($: $T, sid: string): Promise<Awaiting> {
   const v = await $.store.get(KEY.awaiting(sid))
-  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Awaiting) : {}
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return {}
+  const out: Awaiting = {}
+  for (const [id, a] of Object.entries(v as Record<string, unknown>)) {
+    // Older values were the bare reason; a bare 'save' has no timestamp, so its check passes as before.
+    const why = typeof a === 'string' ? a : typeof a === 'object' && a !== null ? (a as { why?: unknown }).why : undefined
+    const savedAt = typeof a === 'object' && a !== null ? (a as { savedAt?: unknown }).savedAt : undefined
+    if (why === 'save') out[id] = { why, savedAt: typeof savedAt === 'string' ? savedAt : null }
+    else if (why === 'sync') out[id] = { why }
+  }
+  return out
 }
-async function addAwaiting($: $T, sid: string, ids: string[], why: 'save' | 'sync'): Promise<void> {
+async function addAwaiting($: $T, sid: string, ids: string[], a: Awaited): Promise<void> {
   const cur = await getAwaiting($, sid)
-  for (const id of ids) cur[id] = why
+  for (const id of ids) cur[id] = a
   await $.store.set(KEY.awaiting(sid), cur)
 }
 
@@ -102,12 +121,16 @@ function knownKeys(state: unknown): Set<string> {
 }
 
 type RecordOpts = {
-  /** The save_issue result, when the read follows one: rules out a no-op save. */
-  saveResult?: unknown
-  /** The change was just made in this session (its own save), so a work report is due. */
-  fresh: boolean
+  /**
+   * Set when the read follows the session's own save: that save's `updatedAt` (null when its result had
+   * none). A transition not entered within the window of it is a no-op save and is not recorded. This is
+   * also what makes the change the session's own, so a work report may be due.
+   */
+  save?: { updatedAt: string | null }
   /** dedupeKeys already in the workspace: such a transition is not submitted again. */
   known?: Set<string>
+  /** Wake the manager for a new entry (false in /org-sync, which sends one wake at the end). */
+  wake?: boolean
 }
 
 /** Persists the verified transition of an authoritative read, at most once per transition per session. */
@@ -115,7 +138,7 @@ async function record($: $T, c: Ctx, issue: ParsedIssue, opts: RecordOpts): Prom
   const t = deriveTransition(issue)
   if (!t) return []
   if (t.before !== null && t.before.stateId === t.after.stateId) return []
-  if (opts.saveResult !== undefined && !isFreshTransition(t, saveResultUpdatedAt(opts.saveResult))) return []
+  if (opts.save && !isFreshTransition(t, opts.save.updatedAt)) return []
   const sent = ((await $.store.get(KEY.sent(c.sid))) as Record<string, string> | undefined) ?? {}
   const tk = transitionKey(t)
   if (sent[issue.ticketId] === tk) return []
@@ -124,9 +147,11 @@ async function record($: $T, c: Ctx, issue: ParsedIssue, opts: RecordOpts): Prom
     await $.store.set(KEY.sent(c.sid), { ...sent, [issue.ticketId]: tk })
     return []
   }
-  const { notes, persisted } = await submit($, c, { kind: 'ticket_state', before: t.before, after: t.after }, key)
-  if (persisted) await $.store.set(KEY.sent(c.sid), { ...sent, [issue.ticketId]: tk })
-  if (persisted && opts.fresh && c.a.binding.role === 'execution' && isMeaningful(t.before, t.after)) {
+  const { notes, outcome } = await submit($, c, { kind: 'ticket_state', before: t.before, after: t.after }, key, opts.wake ?? true)
+  if (outcome !== 'failed') await $.store.set(KEY.sent(c.sid), { ...sent, [issue.ticketId]: tk })
+  // Only a transition this session's own save just made, and that the workspace did not already hold.
+  const ownNew = outcome === 'new' || outcome === 'spooled'
+  if (ownNew && opts.save && c.a.binding.role === 'execution' && isMeaningful(t.before, t.after)) {
     notes.push(TEXT.workReport(issue.ticketId, `${t.before?.name ?? 'new'} → ${t.after.name}, ${classifyChange(t.before, t.after)}`, c.a.org, c.a.workspace, c.sid))
   }
   return notes
@@ -168,10 +193,10 @@ export const register: Register = on => {
         const t = deriveTransition(issue)
         const saved = resultJson(output)
         if (!issue || !t || (saved !== null && !crossCheck(output, t.after))) {
-          await addAwaiting($, c.sid, [call.ticketId, ...(issue ? [issue.ticketId] : [])], 'save')
+          await addAwaiting($, c.sid, [call.ticketId, ...(issue ? [issue.ticketId] : [])], { why: 'save', savedAt: saveResultUpdatedAt(output) })
           notes.push(TEXT.readFallback(call.ticketId))
         } else {
-          notes.push(...(await record($, c, issue, { saveResult: output, fresh: true })))
+          notes.push(...(await record($, c, issue, { save: { updatedAt: saveResultUpdatedAt(output) } })))
         }
       } else if (call.kind === 'read') {
         // Fallback (a) / sync: record from a get_issue result the session itself made, only when asked for.
@@ -179,13 +204,15 @@ export const register: Register = on => {
         const issue = parseIssueResult(output)
         const ids = issue ? [call.ticketId, issue.ticketId, issue.uuid ?? ''].filter(id => id in awaiting) : []
         if (issue && issue.history.length > 0 && ids.length > 0) {
-          const fresh = ids.some(id => awaiting[id] === 'save')
+          // After the session's own save: the same no-op check as the mod's own read, against that save's updatedAt.
+          const saved = ids.map(id => awaiting[id]).find(a => a?.why === 'save')
+          const save = saved?.why === 'save' ? { updatedAt: saved.savedAt } : undefined
           let known: Set<string> | undefined
-          if (!fresh) {
+          if (!save) {
             const state = await runOrg($, c.a.org, c.a.workspace, ['read'])
             known = state.ok ? knownKeys(state.json) : undefined
           }
-          notes.push(...(await record($, c, issue, { fresh, known })))
+          notes.push(...(await record($, c, issue, { save, known })))
           for (const id of ids) delete awaiting[id]
           await $.store.set(KEY.awaiting(c.sid), awaiting)
         }
@@ -208,7 +235,12 @@ export const register: Register = on => {
       if (!c) return ran
       if (out.spooled) return withNotes(ran, [TEXT.spooled(out.requestId)])
       if (!out.entryId || out.replayed || out.deduped) return ran
-      return withNotes(ran, await wake($, c, out.entryId, reportKindInCommand(e.command)))
+      // `org submit <file>` does not show the kind, and its output does not carry it: read the entry itself
+      // for its kind and scope. The command text and the binding are the fallback when the read fails.
+      const state = await runOrg($, c.a.org, c.a.workspace, ['read'])
+      const entry = state.ok ? reportEntries(state.json).find(r => r.entryId === out.entryId) : undefined
+      const text = entry ? wakeText(out.entryId, entry, entry.kind) : wakeText(out.entryId, c.a.binding, reportKindInCommand(e.command))
+      return withNotes(ran, await send($, c, text))
     } catch (err) {
       $.ui.log(`organizer-messenger: ${String(err)}`, { to: 'debug' })
       return ran
@@ -258,9 +290,9 @@ export const register: Register = on => {
     const sync = await runOrg($, c.a.org, c.a.workspace, ['sync'])
     const notes: string[] = []
     if (sync.ok) {
+      // The replay count includes requests the server had already applied, so it never decides the wake.
       const s = sync.json as { replayed?: number; remaining?: number } | undefined
       lines.push(`spool: ${s?.replayed ?? 0} replayed, ${s?.remaining ?? 0} remaining`)
-      if ((s?.replayed ?? 0) > 0 && c.a.binding.role !== 'tree-manager') notes.push(...(await send($, c, TEXT.replayWake(s?.replayed ?? 0, c.a.binding))))
     } else lines.push(`spool replay failed: ${sync.error}`)
 
     if (c.a.binding.role === 'tree-manager') {
@@ -278,13 +310,23 @@ export const register: Register = on => {
         unread.push(id)
         continue
       }
-      notes.push(...(await record($, c, issue, { fresh: false, known })))
+      notes.push(...(await record($, c, issue, { known, wake: false })))
     }
     lines.push(`${tickets.length} linked ticket(s) checked${unread.length ? `, ${unread.length} unreadable` : ''}`)
     if (unread.length) {
-      await addAwaiting($, c.sid, unread, 'sync')
+      await addAwaiting($, c.sid, unread, { why: 'sync' })
       notes.push(TEXT.syncRead(unread))
     }
+
+    // SPEC §5.1: one manager wake for whatever is pending (replayed, just recorded, or an earlier wake that
+    // was refused), from the workspace itself rather than from what this run happened to submit.
+    const pending = await runOrg($, c.a.org, c.a.workspace, ['pending'], { sid: c.sid })
+    if (pending.ok) {
+      const reports = reportEntries(pending.json)
+      lines.push(`${reports.length} report(s) pending`)
+      const text = pendingWakeText(reports)
+      if (text) notes.push(...(await send($, c, text)))
+    } else lines.push(`could not list pending reports: ${pending.error}`)
     return { text: `Organizer sync: ${lines.join('; ')}.`, ...(notes.length ? { context: notes } : {}) }
   })
 }

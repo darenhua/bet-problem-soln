@@ -1,0 +1,57 @@
+{
+  "kind": "bet_proposal",
+  "reason": "Opportunity from the user's rant: a quick output bet, alongside B-SAT, on whether one round of feedback becomes reusable criteria. Before a peer tries anything, the user wants to know if feedback on one draft can become 2–3 written criteria he would accept, and if those criteria catch the same problem on a second draft. This is node P3's criterion tested at its smallest scale, so the target is P3 and the scope is P3 only. S1 (retention/retrieval) is excluded because nothing here stores or retrieves criteria. C1 (criterion assessment) is excluded because the user said BEH/CAP are undefined and not to guess the assessment mechanism. In this bet 'catching' is judged by the user, not by a component. Overlaps: B-SAT already lists P3 in its scope and makes the broad outcome claim, so B-CRIT makes no user-value or effort claim. It is internal evidence that feeds B-SAT's review step. B-QUEST covers P1/F1 question strategy and is not touched. B-STORY covers the demo narrative and is not touched. It supports D-FLOW because, if it works, the user wants the Saturday flow's review step to use these criteria. That would be a later plan_patch to D-FLOW by B-SAT's manager, not part of this proposal. Run E-1293c930 (B-SAT, fictional P01) needed the operator to guide the review step, which suggests review is where accepted criteria could help; the run does not show that. Inputs: two of the user's own old drafts with his margin notes (refs to be attached when he shares them). Time available: one afternoon, user alone; no due date given. Open, recorded rather than decided: who or what applies the criteria to draft B (the user by hand, an assistant prompt, or something else).",
+  "bet": {
+    "id": "B-CRIT",
+    "kind": "output",
+    "rootId": "G1",
+    "targetNodeId": "P3",
+    "scopeNodeIds": ["P3"],
+    "title": "Turn one round of feedback into accepted, reusable criteria",
+    "hypothesis": "The user's margin notes on one draft can be condensed into two or three written criteria that he accepts as stating what he meant, and those criteria flag the same kinds of problem he marked by hand on a second, different draft.",
+    "outputGoal": "A short criteria sheet derived from draft A's margin notes, accepted or edited by the user, plus a comparison of what those criteria flag on draft B against the user's own margin notes on draft B.",
+    "supportsDeliverableId": "D-FLOW",
+    "protocol": {
+      "task": "Use draft A (the user's old draft with margin notes): propose 2–3 written criteria from its notes only, without looking at draft B. The user accepts, edits or rejects each one. Then apply only the accepted criteria to draft B with its margin notes hidden, list each passage a criterion flags, and compare the list with the user's own notes on draft B. The user judges every match. How the criteria are applied to draft B is open; record whichever way is used.",
+      "baseline": "The user's own margin notes on draft B, made before this bet, are the reference for what problems exist there. No generic-assistant comparison: that belongs to B-SAT.",
+      "successCriterion": "Provisional, internal evidence only, with the user as judge: at least two criteria are accepted as written or with minor wording edits, and at least one accepted criterion flags a passage in draft B that the user confirms is the same problem as one of his own notes there. False flags are counted and reported, not hidden. No claim about peers, effort or writing quality.",
+      "questions": [
+        {"id": "CRIT-Q1", "text": "For each proposed criterion: would you accept this as written? If not, what would you change, and why?"},
+        {"id": "CRIT-Q2", "text": "For each flag on draft B: is this the same problem as one of your notes, a different real problem, or not a problem?"},
+        {"id": "CRIT-Q3", "text": "Which of your draft B notes did no criterion catch, and why not?"}
+      ],
+      "metrics": [
+        {"id": "CRIT-M1", "name": "Criteria accepted", "unit": "count of proposed", "method": "Count criteria the user accepts as written or with minor edits, out of the number proposed.", "criterion": "At least 2."},
+        {"id": "CRIT-M2", "name": "Draft B notes caught", "unit": "count of draft B notes", "method": "Count the user's draft B margin notes that he judges were matched by a criterion flag.", "criterion": "At least 1; report the total number of notes."},
+        {"id": "CRIT-M3", "name": "False flags", "unit": "count", "method": "Count flags the user judges are not a problem.", "criterion": "Reported; no threshold set yet."}
+      ]
+    },
+    "dueAt": null,
+    "phase": "explore",
+    "planVersion": 1,
+    "startSeq": 0,
+    "nextAction": "Get the two drafts with margin notes from the user, and agree which is draft A and which is draft B before proposing any criteria.",
+    "review": null
+  },
+  "deliverables": [
+    {
+      "id": "D-CRIT",
+      "betId": "B-CRIT",
+      "spec": {
+        "kind": "artifact",
+        "desiredOutput": "A criteria sheet (2–3 criteria derived from draft A's margin notes, each with the note it came from and the user's verdict), plus a comparison table for draft B: each criterion flag against the user's own notes, marked same problem, different real problem, or false flag.",
+        "approach": "Derive the criteria from draft A only and keep draft B's notes hidden until the comparison. The application method is open: record it with the artifact.",
+        "format": "Markdown sheet and table"
+      },
+      "acceptance": [
+        "Each criterion cites the draft A margin note(s) it came from.",
+        "The user's verdict on each criterion is recorded verbatim.",
+        "Every draft B margin note appears in the comparison as caught or not caught, and every flag is classified by the user."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    }
+  ]
+}

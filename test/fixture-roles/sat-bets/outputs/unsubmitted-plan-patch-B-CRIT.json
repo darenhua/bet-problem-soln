@@ -1,0 +1,27 @@
+{
+  "kind": "plan_patch",
+  "basePlanVersion": 1,
+  "reason": "Based on proposal E-4f9d683e at planVersion 1; it was not yet committed when this was submitted, so apply only after that proposal is accepted, and reconcile if it was changed on commit. Discovery (context report submitted just before this): the user estimates half of his margin notes are about the reader lacking context, not wording. The protocol must not let 2–3 wording criteria pass while half of the notes go uncaught, so draft A's notes are classified by type first, the criteria must cover reader context if that type is present, and draft B catches are reported by type. Hypothesis, target, scope and deliverable row are unchanged.",
+  "refs": [],
+  "patch": {
+    "protocol": {
+      "task": "Use draft A (the user's old draft with margin notes). First, the user classifies each draft A note as reader-context (the reader lacks background or context) or wording. Then propose 2–3 written criteria from draft A's notes only, without looking at draft B, covering reader context if any draft A notes are of that type. The user accepts, edits or rejects each one. Before applying anything, the user classifies his draft B notes the same way. Then apply only the accepted criteria to draft B with its margin notes hidden from whoever applies them, list each passage a criterion flags, and compare the list with the user's own notes on draft B. The user judges every match. How the criteria are applied to draft B is open; record whichever way is used.",
+      "baseline": "The user's own margin notes on draft B, made before this bet and classified by type, are the reference for what problems exist there. No generic-assistant comparison: that belongs to B-SAT.",
+      "successCriterion": "Provisional, internal evidence only, with the user as judge: at least two criteria are accepted as written or with minor wording edits, including at least one reader-context criterion if draft A has reader-context notes. At least one accepted criterion flags a passage in draft B that the user confirms is the same problem as one of his own notes there. Catches and misses are reported separately for reader-context and wording notes, and false flags are counted. No claim about peers, effort or writing quality.",
+      "questions": [
+        {"id": "CRIT-Q1", "text": "For each proposed criterion: would you accept this as written? If not, what would you change, and why?"},
+        {"id": "CRIT-Q2", "text": "For each flag on draft B: is this the same problem as one of your notes, a different real problem, or not a problem?"},
+        {"id": "CRIT-Q3", "text": "Which of your draft B notes did no criterion catch, and why not?"},
+        {"id": "CRIT-Q4", "text": "For a reader-context note: what did the reader need to know that the draft assumed? Could a written criterion have told you that before you wrote it?"}
+      ],
+      "metrics": [
+        {"id": "CRIT-M1", "name": "Criteria accepted", "unit": "count of proposed", "method": "Count criteria the user accepts as written or with minor edits, out of the number proposed; record each criterion's type.", "criterion": "At least 2, with at least one reader-context criterion if draft A has reader-context notes."},
+        {"id": "CRIT-M2", "name": "Draft B notes caught", "unit": "count of draft B notes, per type", "method": "Count the user's draft B margin notes he judges were matched by a criterion flag, separately for reader-context and wording notes.", "criterion": "At least 1 overall; report totals per type."},
+        {"id": "CRIT-M3", "name": "False flags", "unit": "count", "method": "Count flags the user judges are not a problem.", "criterion": "Reported; no threshold set yet."},
+        {"id": "CRIT-M4", "name": "Reader-context share of notes", "unit": "count per draft", "method": "Count the notes the user classifies as reader-context, out of all notes, for drafts A and B; this checks his estimate of half.", "criterion": "Descriptive only."}
+      ]
+    },
+    "nextAction": "Get the two drafts with margin notes; have the user classify draft A's notes as reader-context or wording before any criteria are proposed."
+  },
+  "deliverables": []
+}

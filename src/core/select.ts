@@ -206,9 +206,56 @@ export type TicketView = TicketRef & {
   latestSeq: number | null;
   /** The newest ticket_state report has not been acked by the tree manager yet. */
   reportPending: boolean;
-  /** A started/completed transition with no later `work` report naming the ticket. */
+  /** The newest transition the mod asks a work report for (see workReportDue) has no later work report answering it. */
   workReportMissing: boolean;
 };
+
+const CLOSED_TYPES: readonly TicketState['type'][] = ['completed', 'canceled', 'duplicate'];
+const OPEN_TYPES: readonly TicketState['type'][] = ['triage', 'backlog', 'unstarted', 'started'];
+
+/**
+ * Pure copy of the mod's rule (src/shell/linear.ts `classifyChange` + `isMeaningful`; core may not import the shell):
+ * a transition is meaningful when it reaches completed/canceled/duplicate from another type, reopens (closed → open),
+ * starts, or moves between two different known types. Same state, an unknown after-state, and a first observation
+ * that lands in triage/backlog/unstarted are not. Keep the two in step.
+ */
+export function isMeaningfulTransition(before: TicketState | null, after: TicketState): boolean {
+  if (after.type === 'unknown') return false;
+  if (before !== null && before.stateId === after.stateId) return false;
+  if (before === null) return after.type === 'started' || CLOSED_TYPES.includes(after.type);
+  if (before.type === after.type) return false;
+  if (CLOSED_TYPES.includes(after.type) || after.type === 'started') return true;
+  if (CLOSED_TYPES.includes(before.type) && OPEN_TYPES.includes(after.type)) return true; // reopened
+  return before.type !== 'unknown';
+}
+
+/**
+ * Whether the messenger mod asks for a work report after this ticket_state report (SPEC §5.2 step 4): the report came
+ * from a session bound as `execution` (recorded in the entry's `data.from.role`; the top-level `actor` is only the
+ * session id) and the transition is meaningful. The mod also requires the change to have been made by that session's
+ * own save rather than seen by /org-sync; that is not recorded in the entry, so a sync-observed transition counts too.
+ */
+const workReportDue = (e: EntryOf<'report'>): boolean => {
+  const p = e.data.payload;
+  return e.data.from.role === 'execution' && p.kind === 'ticket_state' && isMeaningfulTransition(p.before, p.after);
+};
+
+/**
+ * A later work report answers a transition when it names the ticket (the mod's request pre-fills `ticketIds` with it),
+ * or names no ticket and is for the same deliverable (the /org-report fallback shape; the same session when either
+ * report has no deliverable). A work report that names only other tickets, or another deliverable, is about something else.
+ */
+function answers(w: EntryOf<'report'> & { data: { payload: Extract<Report, { kind: 'work' }> } }, t: EntryOf<'report'>, ticketId: string): boolean {
+  if (w.seq <= t.seq) return false;
+  const ids = w.data.payload.ticketIds;
+  if (ids.includes(ticketId)) return true;
+  if (ids.length > 0) return false;
+  const dOf = (e: EntryOf<'report'>) => e.scope.deliverableId ?? e.data.from.deliverableId;
+  const dt = dOf(t);
+  const dw = dOf(w);
+  if (dt && dw) return dt === dw; // the request is for the bound deliverable
+  return w.data.from.sessionId === t.data.from.sessionId;
+}
 
 function ticketViews(state: State, tickets: TicketRef[]): TicketView[] {
   const acked = new Set(entriesOf(state, 'ack').map((a) => a.data.reportId));
@@ -217,8 +264,8 @@ function ticketViews(state: State, tickets: TicketRef[]): TicketView[] {
   return tickets.map((t) => {
     const mine = ts.filter((e) => e.data.payload.after.id === t.id);
     const last = mine[mine.length - 1];
-    const lastActive = [...mine].reverse().find((e) => e.data.payload.after.type === 'completed' || e.data.payload.after.type === 'started');
-    const workReportMissing = !!lastActive && !work.some((w) => w.seq > lastActive.seq && w.data.payload.ticketIds.includes(t.id));
+    const lastDue = [...mine].reverse().find(workReportDue);
+    const workReportMissing = !!lastDue && !work.some((w) => answers(w, lastDue, t.id));
     return {
       ...t,
       latest: last ? last.data.payload.after : null,
@@ -518,6 +565,59 @@ export function selectDiff(state: State, rootId: ID, fromSeq: number, toSeq?: nu
     return false;
   });
   return { rootId, fromSeq, toSeq: toSeq ?? null, groups: [...groups.values()], results };
+}
+
+export type BetDiff = TreeDiff & {
+  /** The bet was closed and the window ends at the batch that closed it. */
+  closed: boolean;
+  /** Change entries in the window that cite one of this bet's reports, or that change the bet or its deliverables. */
+  fromThisBet: ID[];
+};
+
+/**
+ * The tree diff to show beside a bet (SPEC §7 "Latest tree diff", §7.1 Closed "tree diff", §2.1 step 8): material
+ * changes under the bet's root from the batch that created the bet (startSeq is that batch's first entry, so
+ * fromSeq = startSeq - 1 keeps it) up to now, or, for a closed bet, up to the last entry of the batch that closed it
+ * (entries of one apply share `at`), so a historical diff does not keep growing.
+ */
+export function selectBetDiff(state: State, betId: ID): BetDiff | null {
+  const bet = state.bets.find((b) => b.id === betId);
+  if (!bet) return null;
+  const fromSeq = Math.max(0, bet.startSeq - 1);
+  let toSeq: number | undefined;
+  if (bet.phase === 'closed') {
+    const closing = entriesOf(state, 'change')
+      .filter((c) => c.data.entity === 'bet' && c.data.entityId === betId && field(c.data.after, 'phase') === 'closed' && field(c.data.before, 'phase') !== 'closed')
+      .pop();
+    if (closing) {
+      let end = closing.seq;
+      for (const e of [...state.entries].sort(bySeq)) if (e.seq === end + 1 && e.at === closing.at) end = e.seq;
+      toSeq = end;
+    }
+  }
+  const diff = selectDiff(state, bet.rootId, fromSeq, toSeq);
+  const betReports = new Set(entriesOf(state, 'report').filter((r) => reportBelongsToBet(state, r, betId)).map((r) => r.id));
+  const dIds = new Set(deliverablesOf(state, betId).map((d) => d.id));
+  const fromThisBet: ID[] = [];
+  for (const g of diff.groups) {
+    const own = (g.entity === 'bet' && g.entityId === betId) || (g.entity === 'deliverable' && dIds.has(g.entityId));
+    for (const c of g.changes) if (own || c.sourceIds.some((id) => betReports.has(id))) fromThisBet.push(c.entryId);
+  }
+  return { ...diff, closed: toSeq !== undefined, fromThisBet };
+}
+
+/** Short display text for a changed field's value (values are untyped JSON). */
+export function diffValueText(v: unknown, n = 140): string {
+  if (v === null || v === undefined || v === '') return '—';
+  if (typeof v === 'string') return clip(v, n);
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  if (Array.isArray(v)) return v.length ? clip(v.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(', '), n) : '[]';
+  const o = v as Record<string, unknown>;
+  if (typeof o.verdict === 'string') return clip(`${o.verdict}${typeof o.summary === 'string' ? ` — ${o.summary}` : ''}`, n);
+  if (typeof o.kind === 'string' && ['person', 'communication', 'flow', 'cta', 'artifact'].includes(o.kind)) {
+    try { return clip(specSummary(o as Spec), n); } catch { /* fall through */ }
+  }
+  return clip(JSON.stringify(v), n);
 }
 
 // ---------------------------------------------------------------- prompts

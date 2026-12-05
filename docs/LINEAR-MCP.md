@@ -84,8 +84,8 @@ The mod classifies a state by its type, never by its name. A type not in the lis
    - `after.updatedAt` and `before.updatedAt` are each state's `startedAt` from `stateHistory` (SPEC §5.2.3), so unrelated later edits never change a transition's dedupe key.
    - A read whose top-level status disagrees with the last entry is treated as stale.
 3. **Cross-check**: the `save_issue` result's `status` and `statusType` must match `after`, or the mod falls back to asking the session to read.
-4. **No-op guard** (`isFreshTransition`): the last entry's `startedAt` must be within 10 s of the save result's `updatedAt`.
-   - Assumed, not verified (checking it would mean changing a ticket): a save that sets the current state again adds no history entry, so nothing is submitted. A history entry that repeats the previous state id is skipped explicitly.
+4. **No-op guard** (`isFreshTransition`): the last entry's `startedAt` must be within 10 s of the save result's `updatedAt`. It applies on both read paths: the mod's own `$.mcp.call` read, and the session's own `get_issue` when the mod had to fall back (the mod keeps the save's `updatedAt` until that read arrives).
+   - Assumed, not verified (checking it would mean changing a ticket): a save that sets the current state again adds no history entry, so nothing is submitted. Live verification is BLOCKED ON USER (docs/COVERAGE.md U7: needs an approved disposable ticket); the tests cover only a synthetic fixture. A history entry that repeats the previous state id is skipped explicitly.
    - `transitionKey` (ticket, both state ids, entry `startedAt`) stops the same session from resubmitting a transition.
 5. **Dedupe key** (docs/CONTRACTS.md): `<ticketId>:<before.stateId|none>:<after.stateId>:<after.updatedAt>`.
 6. **Work-report request**: `isMeaningful` is true when the state type changed, which covers completed, canceled, duplicate, reopened (from a closed type to an open one) and started.

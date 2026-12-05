@@ -6,6 +6,7 @@ import {
   type ApplyMeta,
   type ApplyRequest,
   type ApplyResult,
+  type Receipt,
   type Bet,
   type Binding,
   type Command,
@@ -626,8 +627,14 @@ export function applyRequest(doc: WorkspaceDoc, request: ApplyRequest, meta: App
   const receipt = Object.hasOwn(doc.receipts, request.requestId) ? doc.receipts[request.requestId] : undefined;
   if (receipt) {
     if (receipt.digest !== d) throw new OrgError('conflict', `requestId ${request.requestId} was already used for a different payload`);
-    return { doc, result: { revision: receipt.revision, entryIds: [...receipt.entryIds] }, replayed: true };
+    const result: ApplyResult = { revision: receipt.revision, entryIds: [...receipt.entryIds] };
+    if (receipt.deduped) result.deduped = [...receipt.deduped];
+    if (receipt.labels) result.labels = { ...receipt.labels };
+    return { doc, result, replayed: true };
   }
   const { state, result } = reduce(doc.state, request, meta);
-  return { doc: { state, receipts: { ...doc.receipts, [request.requestId]: { digest: d, revision: result.revision, entryIds: result.entryIds } } }, result, replayed: false };
+  const stored: Receipt = { digest: d, revision: result.revision, entryIds: [...result.entryIds] };
+  if (result.deduped) stored.deduped = [...result.deduped];
+  if (result.labels) stored.labels = { ...result.labels };
+  return { doc: { state, receipts: { ...doc.receipts, [request.requestId]: stored } }, result, replayed: false };
 }

@@ -9,7 +9,7 @@ Frozen B-SAT planVersion 2; RUN-1 and fictional evidence IDs from example 09. In
 **Verdict: inconclusive.** The participant completed a revision with guidance and rated its fidelity 4/5 (E-51, E-56). They indicated it was closer to their meaning after feedback (E-59). We lack baseline fidelity and time (E-53, E-56), and four clarification turns plus assistance may impose effort (E-52/E-54). They agreed to try again (E-55), but we have no observed reuse. This supports the possibility of intent-preserving revision, not the full comparison hypothesis. One participant is not broad verification.
 
 **Recommended tree changes** (the Review schema has no field for them, so they go in `limitations` after the label "Recommended tree changes:"):
-- P2 `supported` for an assisted, one-participant task, citing E-51/E-59. If its actual criterion requires independence or comparative evidence, keep it prototyped and record supportive signal instead.
+- P2 context: the participant recognized their meaning after one correction (E-51, E-59). The run was assisted, so P2 keeps its stage (example 04): an assisted run adds context, not a stage.
 - P1 context: redundant clarification suspected by operator, actual participant judgment unknown; keep open/prototyped, depending on existing evidence. Preserve evidence IDs and criterion.
 - S1/P3/P4: participant asked about reuse (E-58), useful discovery, not evidence that the learning mechanism works. No stage promotion based on curiosity.
 - G1 remains unverified; record why full criterion wasn't met. B-STORY and other concurrent bets remain unchanged.
@@ -33,7 +33,7 @@ The reviewer submits this as a `review` report (`bin/org submit review.json`) on
   "recommendation": {
     "verdict": "inconclusive",
     "summary": "An assisted participant completed a revision and rated fidelity 4/5 (E-51, E-56) and said it was closer to their meaning (E-59). Supports intent-preserving revision, not the full comparison hypothesis.",
-    "limitations": "One participant; no baseline fidelity or time (E-53, E-56); four clarification turns plus assistance (E-52, E-54); agreed to another task without doing it (E-55). Recommended tree changes: P2 supported for an assisted, one-participant task (E-51, E-59), or kept prototyped if its criterion requires independence or comparison; P1 context: operator suspects redundant clarification, participant judgment unknown (E-52); S1/P3/P4 context: participant asked about reuse (E-58), no stage change; G1 stays unverified.",
+    "limitations": "One participant; no baseline fidelity or time (E-53, E-56); four clarification turns plus assistance (E-52, E-54); agreed to another task without doing it (E-55). Recommended tree changes: P2 context only, stage unchanged because the run was assisted (E-51, E-59); P1 context: operator suspects redundant clarification, participant judgment unknown (E-52); S1/P3/P4 context: participant asked about reuse (E-58), no stage change; G1 stays unverified.",
     "evidenceIds": ["E-51", "E-52", "E-53", "E-54", "E-55", "E-56", "E-59"],
     "nextBetContext": "Read root G1 and previous outcome bet B-SAT, RUN-1, E-51–E-61. Prioritize P1/F1 and P2/F2: can fewer, more consequential questions preserve intent without assistance? Recruit a real participant, compare comparable tasks, predeclare fidelity and effort measures. Don't assume BEH/CAP details; ask me about participants and time before shaping."
   }

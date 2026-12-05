@@ -1,0 +1,16 @@
+{
+ "kind": "review",
+ "basedOnRunIds": [
+  "E-1293c930"
+ ],
+ "recommendation": {
+  "verdict": "inconclusive",
+  "summary": "One FICTIONAL participant (P01, run E-1293c930) used the prototype on a real community-event idea with operator assistance, corrected the audience and said the revised version 'felt much closer to what they meant'; they rated it 4/5 after four clarification turns (results report E-936d444a). This is a signal that the draft-review-revise loop can recover intended meaning (P2/F2). It does not test the hypothesis, which is a comparison against a generic assistant with less effort, and it says nothing yet about reusable criteria learned from feedback (P3/S1/P4).",
+  "limitations": "One participant, assisted (operator guided review and clicked review twice), so not independent use. No baseline arm: the generic chat assistant was neither run nor rated, so fidelity comparison is impossible; time (M1) unmeasured, so 'less effort' is untested, and the effort measure was still undefined at freeze. M2=4 has no baseline; redundancy of two turns is operator opinion, Q2 and Q3 unanswered. CTA accepted (said yes to another task) but not completed; the reuse question is curiosity, not reuse. Prototype version unrecorded in the snapshot; one revision-button freeze. Evidence cited is the persisted results report E-936d444a and run E-1293c930; per-observation entries are not yet materialized by the tree manager. Recommended tree changes (manager to apply only after materializing observations): attach the Q1/M3 observations to P2/F2 as supportive context with no stage change (criterion asks for independent completion); add to P1 context that clarification burden is unresolved (4 turns, operator suspects 2 redundant, participant not asked); no change to P3/S1/C1/P4; G1 stays framed and unverified; B-QUEST and B-STORY unchanged. New assumption to record: effort must be predeclared (time and/or turns) and both arms rated for fidelity.",
+  "evidenceIds": [
+   "E-936d444a",
+   "E-1293c930"
+  ],
+  "nextBetContext": "Read root G1, outcome bet B-SAT (plan v1), run E-1293c930 and results report E-936d444a (plus the observation entries the manager materializes from it). Found: one assisted participant recognized their intended meaning after an audience correction and rated the revised draft 4/5 after 4 clarification turns; no baseline arm, no timing, Q2/Q3 unanswered, CTA accepted but another task not tried, revision button froze once, prototype version unrecorded. Remaining question: with fewer, more consequential questions and no operator help, does the prototype preserve intent at least as well as the participant's usual generic chat assistant with less effort? Proposed scope: iterate B-SAT as a new plan version, narrowed to P1/F1 and P2/F2: same participant type, comparable tasks in both arms, predeclare effort (minutes and clarification turns), rate both drafts, record prototype version in the freeze, ask Q2/Q3 explicitly, follow up on whether the second task actually happened. Opportunities: the participant's reuse question points at P3 (reusable criteria) for a later bet; fix or log the revision-button freeze. Ask me about participant availability and time before shaping; do not launch or create tickets."
+ }
+}

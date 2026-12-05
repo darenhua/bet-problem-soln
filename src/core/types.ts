@@ -278,7 +278,15 @@ export type ApplyRequest = z.infer<typeof ApplyRequest>;
 export type ApplyResult = { revision: number; entryIds: ID[]; deduped?: ID[]; labels?: Record<string, ID> };
 
 /** Operational idempotency receipt (§4.1): not a domain entity. */
-export const Receipt = z.object({ digest: z.string(), revision: z.number().int(), entryIds: z.array(ID) }).strict();
+/** `deduped` and `labels` are stored only when the first apply returned them, so a replay returns the same ApplyResult;
+ * receipts written before they existed stay valid. */
+export const Receipt = z.object({
+  digest: z.string(),
+  revision: z.number().int(),
+  entryIds: z.array(ID),
+  deduped: z.array(ID).optional(),
+  labels: z.record(z.string(), ID).optional(),
+}).strict();
 export type Receipt = z.infer<typeof Receipt>;
 /** The persisted JSON envelope of .organizer/workspace.json. */
 export const WorkspaceDoc = z.object({ state: State, receipts: z.record(z.string(), Receipt) }).strict();

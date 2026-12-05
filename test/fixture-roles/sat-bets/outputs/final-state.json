@@ -1,0 +1,2146 @@
+{
+  "schemaVersion": 1,
+  "revision": 10,
+  "nodes": [
+    {
+      "id": "G1",
+      "parentId": null,
+      "kind": "goal",
+      "title": "Communicate meaningful ideas faithfully with less effort",
+      "problem": "Translating messy thinking into purposeful writing is cognitively expensive.",
+      "rationale": "Help people make meaningful ideas usable by others.",
+      "context": "User wants a feedback-aware writing agent; actual human benefit remains unknown. BEH, CAP and Jev are undefined.",
+      "candidateSolution": "Explore a writing workflow that learns from feedback.",
+      "dependsOnIds": [],
+      "criterion": "Target users complete a comparable real writing task with at least as much fidelity and less effort than baseline.",
+      "verificationScope": "Initial pilot; refine criterion in a bet.",
+      "stage": "framed",
+      "evidenceIds": []
+    },
+    {
+      "id": "P1",
+      "parentId": "G1",
+      "kind": "subproblem",
+      "title": "Clarify intent with low effort",
+      "problem": "Raw thinking omits consequential intent; excessive questioning can become a burden.",
+      "rationale": "Faithful writing depends on recovering intent without exhausting the writer.",
+      "context": "Natural rants and conversation; which questions matter remains unknown. Run E-1293c930 (one assisted participant): 4 clarification turns (M2, no baseline count); the operator thinks a couple were redundant, but the participant was not asked (Q2 unanswered), so clarification burden is unresolved. Reader context (who the reader is, what they already know) is split out as child P1-READER per user correction E-90bf7c33.",
+      "candidateSolution": "Explore asking consequential questions.",
+      "dependsOnIds": [],
+      "criterion": "Representative users confirm intent is captured and can proceed without burdensome clarification.",
+      "verificationScope": "Initial pilot; refine criterion in a bet.",
+      "stage": "framed",
+      "evidenceIds": []
+    },
+    {
+      "id": "F1",
+      "parentId": "P1",
+      "kind": "flow",
+      "title": "Turn rant into a usable intent brief",
+      "problem": "A user needs to inspect and correct meaning before drafting.",
+      "rationale": "An explicit brief helps downstream drafting.",
+      "context": "Work report E-8918c8a7 says an intent-brief prototype v1 (one-question and three-question variants) was built and two internal fixture rants produced editable briefs; no user test. Its referenced file (fixtures/intent-brief-v1.md) is not present, so no artifact entry was recorded and the stage stays framed. The brief does not yet capture the reader (see P1-READER).",
+      "candidateSolution": "Rant → selected questions → editable intent brief.",
+      "dependsOnIds": [],
+      "criterion": "Given a real rant, participant confirms/corrects the brief and continues.",
+      "verificationScope": "Initial pilot; refine criterion in a bet.",
+      "stage": "framed",
+      "evidenceIds": []
+    },
+    {
+      "id": "P2",
+      "parentId": "G1",
+      "kind": "subproblem",
+      "title": "Translate intent into purposeful writing",
+      "problem": "A draft may be fluent but misrepresent the writer’s intention.",
+      "rationale": "The draft must communicate the idea faithfully.",
+      "context": "Run E-1293c930 (one participant, assisted by the operator in review): after correcting the first draft, the participant said the revised version \"felt much closer to what they meant\" (participant's words per operator) and rated it 4/5; the generic assistant was not rated, so there is no baseline. What was corrected (the operator read it as the audience) is not classified here; see P1-READER. Not enough to move the stage (E-90bf7c33).",
+      "candidateSolution": "Generate a draft from clarified meaning and revise on feedback.",
+      "dependsOnIds": [],
+      "criterion": "Target participant recognizes intended meaning in the draft and can complete a relevant task.",
+      "verificationScope": "Initial pilot; refine criterion in a bet.",
+      "stage": "framed",
+      "evidenceIds": []
+    },
+    {
+      "id": "F2",
+      "parentId": "P2",
+      "kind": "flow",
+      "title": "Draft, review, and revise",
+      "problem": "A person needs to compare the draft with their actual intended meaning.",
+      "rationale": "Visible correction and revision enable validation.",
+      "context": "Feedback/eval mechanics unspecified. Run E-1293c930 (one participant, operator guided the review and clicked review twice, so assisted): the participant corrected the first draft and received a revised draft; prototype version unrecorded; the revision button froze once and was recovered by refresh. Not enough to move the stage (user correction E-90bf7c33: no supported/verified off one assisted run).",
+      "candidateSolution": "Draft → explicit feedback → revised writing.",
+      "dependsOnIds": [
+        "F1"
+      ],
+      "criterion": "Participant can provide a correction and see the corresponding intended change.",
+      "verificationScope": "Initial pilot; refine criterion in a bet.",
+      "stage": "framed",
+      "evidenceIds": []
+    },
+    {
+      "id": "P3",
+      "parentId": "G1",
+      "kind": "subproblem",
+      "title": "Turn feedback into reusable communication criteria",
+      "problem": "Useful feedback may be lost between writing iterations.",
+      "rationale": "Feedback reuse is required for the longer-term learning mechanism.",
+      "context": "BEH/CAP remain undefined.",
+      "candidateSolution": "Explore accepted, reusable criteria.",
+      "dependsOnIds": [],
+      "criterion": "Feedback from one task yields accepted criteria that can be applied to another task.",
+      "verificationScope": "Initial pilot; refine criterion in a bet.",
+      "stage": "framed",
+      "evidenceIds": []
+    },
+    {
+      "id": "S1",
+      "parentId": "P3",
+      "kind": "system",
+      "title": "Preserve accepted criteria across revisions",
+      "problem": "Accepted communication criteria need to remain available.",
+      "rationale": "The next review must be able to use prior accepted feedback.",
+      "context": "Implementation unspecified.",
+      "candidateSolution": "Candidate: versioned criteria retrieval.",
+      "dependsOnIds": [],
+      "criterion": "Representative technical fixtures show correct criteria retained/retrieved.",
+      "verificationScope": "Defined technical fixtures only.",
+      "stage": "framed",
+      "evidenceIds": []
+    },
+    {
+      "id": "C1",
+      "parentId": "S1",
+      "kind": "component",
+      "title": "Assess draft against a criterion",
+      "problem": "A bounded criterion assessment is needed for inspection.",
+      "rationale": "Support feedback-aware evaluation.",
+      "context": "Mechanism not defined by user.",
+      "candidateSolution": "",
+      "dependsOnIds": [],
+      "criterion": "Agree fixtures and verify attributable criterion assessments.",
+      "verificationScope": "Not yet specified.",
+      "stage": "open",
+      "evidenceIds": []
+    },
+    {
+      "id": "P4",
+      "parentId": "G1",
+      "kind": "subproblem",
+      "title": "Improve writing using accumulated feedback",
+      "problem": "The next draft may not benefit from feedback on previous writing.",
+      "rationale": "The learning loop should transfer useful criteria.",
+      "context": "Learning mechanism unknown.",
+      "candidateSolution": "Candidate: use accepted criteria in subsequent drafting/review.",
+      "dependsOnIds": [
+        "P3"
+      ],
+      "criterion": "A subsequent relevant task shows improvement attributable to reusable criteria.",
+      "verificationScope": "Initial pilot; refine criterion in a bet.",
+      "stage": "framed",
+      "evidenceIds": []
+    },
+    {
+      "id": "P1-READER",
+      "parentId": "P1",
+      "kind": "subproblem",
+      "title": "Capture who the reader is and what they already know",
+      "problem": "The intent brief never captures who the reader is and what they already know, so a draft can assume context the reader lacks.",
+      "rationale": "Part of the writer's intent is who it is for. The user rules that missing reader context is an intent problem under P1, not a P2 drafting problem (E-90bf7c33).",
+      "context": "User correction E-90bf7c33: \"Half my margin notes were about missing reader context, not wording\". \"Half\" is his own estimate from rereading his old drafts; the notes have not been counted or classified (self-review on his own drafts, not peer evidence; same discovery reported in E-0b88cd5d and E-8918c8a7). Possibly related: in run E-1293c930 the operator read the first draft as having \"missed the audience\"; that is the operator's reading, not the participant's statement, and is not counted as evidence here. B-QUEST owns question strategy; B-CRIT (if its unsubmitted plan_patch is submitted and applied) would count reader-context notes on the two drafts.",
+      "candidateSolution": "",
+      "dependsOnIds": [],
+      "criterion": "Draft criterion (tree manager's wording, not yet agreed with the user): given a real rant, the brief states who the reader is and what they already know, and the writer confirms or corrects it before drafting.",
+      "verificationScope": "Not yet specified; first candidate inputs are the user's own drafts with margin notes.",
+      "stage": "open",
+      "evidenceIds": []
+    }
+  ],
+  "bets": [
+    {
+      "id": "B-SAT",
+      "rootId": "G1",
+      "targetNodeId": "G1",
+      "scopeNodeIds": [
+        "G1",
+        "P1",
+        "F1",
+        "P2",
+        "F2",
+        "P3",
+        "S1",
+        "P4"
+      ],
+      "title": "Saturday writing-agent outcome",
+      "hypothesis": "A workflow that learns reusable communication criteria from feedback improves on a generic writing assistant.",
+      "protocol": {
+        "task": "Participant brings a real idea; compare usual approach and prototype on comparable tasks if feasible; record assistance.",
+        "baseline": "Participant’s usual generic AI writing approach; confirm before run.",
+        "successCriterion": "Provisional: participant completes task and rates fidelity at least as high with less effort; define effort measure before freezing.",
+        "questions": [
+          {
+            "id": "Q1",
+            "text": "What changed about the draft?"
+          },
+          {
+            "id": "Q2",
+            "text": "Which question felt unnecessary?"
+          },
+          {
+            "id": "Q3",
+            "text": "What would prevent using it again?"
+          }
+        ],
+        "metrics": [
+          {
+            "id": "M1",
+            "name": "Elapsed task time",
+            "unit": "minutes",
+            "method": "Time each comparable task if possible; otherwise null.",
+            "criterion": "Less time without lower fidelity."
+          },
+          {
+            "id": "M2",
+            "name": "Clarification turns",
+            "unit": "turns",
+            "method": "Count actual clarification turns.",
+            "criterion": "Inspect burden alongside assistance."
+          },
+          {
+            "id": "M3",
+            "name": "Fidelity rating",
+            "unit": "1–5",
+            "method": "Participant rates both drafts if possible.",
+            "criterion": "At least as high as baseline."
+          }
+        ]
+      },
+      "dueAt": null,
+      "phase": "review",
+      "planVersion": 1,
+      "startSeq": 0,
+      "nextAction": "Daren decides: iterate B-SAT as a new plan version (reviewer suggests narrowing to P1/F1 and P2/F2 with a baseline arm, predeclared effort, recorded prototype version) or close it inconclusive. Ask about participant availability before shaping; no launch, no tickets.",
+      "review": {
+        "verdict": "inconclusive",
+        "summary": "One FICTIONAL participant (P01, run E-1293c930) used the prototype on a real community-event idea with operator assistance, corrected the audience and said the revised version 'felt much closer to what they meant'; they rated it 4/5 after four clarification turns (results report E-936d444a). This is a signal that the draft-review-revise loop can recover intended meaning (P2/F2). It does not test the hypothesis, which is a comparison against a generic assistant with less effort, and it says nothing yet about reusable criteria learned from feedback (P3/S1/P4).",
+        "limitations": "One participant, assisted (operator guided review and clicked review twice), so not independent use. No baseline arm: the generic chat assistant was neither run nor rated, so fidelity comparison is impossible; time (M1) unmeasured, so 'less effort' is untested, and the effort measure was still undefined at freeze. M2=4 has no baseline; redundancy of two turns is operator opinion, Q2 and Q3 unanswered. CTA accepted (said yes to another task) but not completed; the reuse question is curiosity, not reuse. Prototype version unrecorded in the snapshot; one revision-button freeze. Evidence cited is the persisted results report E-936d444a and run E-1293c930; per-observation entries are not yet materialized by the tree manager. Recommended tree changes (manager to apply only after materializing observations): attach the Q1/M3 observations to P2/F2 as supportive context with no stage change (criterion asks for independent completion); add to P1 context that clarification burden is unresolved (4 turns, operator suspects 2 redundant, participant not asked); no change to P3/S1/C1/P4; G1 stays framed and unverified; B-QUEST and B-STORY unchanged. New assumption to record: effort must be predeclared (time and/or turns) and both arms rated for fidelity.",
+        "evidenceIds": [
+          "E-936d444a",
+          "E-1293c930",
+          "E-6e5defd9",
+          "E-63b9a160",
+          "E-90b7e876",
+          "E-f42737e7"
+        ],
+        "nextBetContext": "Read root G1, outcome bet B-SAT (plan v1), run E-1293c930 and results report E-936d444a (plus the observation entries the manager materializes from it). Found: one assisted participant recognized their intended meaning after an audience correction and rated the revised draft 4/5 after 4 clarification turns; no baseline arm, no timing, Q2/Q3 unanswered, CTA accepted but another task not tried, revision button froze once, prototype version unrecorded. Remaining question: with fewer, more consequential questions and no operator help, does the prototype preserve intent at least as well as the participant's usual generic chat assistant with less effort? Proposed scope: iterate B-SAT as a new plan version, narrowed to P1/F1 and P2/F2: same participant type, comparable tasks in both arms, predeclare effort (minutes and clarification turns), rate both drafts, record prototype version in the freeze, ask Q2/Q3 explicitly, follow up on whether the second task actually happened. Opportunities: the participant's reuse question points at P3 (reusable criteria) for a later bet; fix or log the revision-button freeze. Ask me about participant availability and time before shaping; do not launch or create tickets."
+      },
+      "kind": "outcome",
+      "outcome": "They produce writing that faithfully communicates their intent with less effort."
+    },
+    {
+      "id": "B-QUEST",
+      "rootId": "G1",
+      "targetNodeId": "P1",
+      "scopeNodeIds": [
+        "P1",
+        "F1"
+      ],
+      "title": "Compare question strategies",
+      "hypothesis": "Consequential questions improve the brief without unnecessary burden.",
+      "protocol": {
+        "task": "Compare two question variants on identical fixture rants.",
+        "baseline": "Fixed-question variant",
+        "successCriterion": "Review consequential differences in brief and count turns; no user-value claim.",
+        "questions": [],
+        "metrics": []
+      },
+      "dueAt": null,
+      "phase": "explore",
+      "planVersion": 1,
+      "startSeq": 0,
+      "nextAction": "Build rough comparison.",
+      "review": null,
+      "kind": "output",
+      "outputGoal": "A reviewable question-strategy prototype and comparison.",
+      "supportsDeliverableId": "D-FLOW"
+    },
+    {
+      "id": "B-STORY",
+      "rootId": "G1",
+      "targetNodeId": "P2",
+      "scopeNodeIds": [
+        "P2",
+        "F2"
+      ],
+      "title": "Compare demo stories",
+      "hypothesis": "A real before-and-after example communicates the distinction better than technical explanation.",
+      "protocol": {
+        "task": "Rehearse two scripts with a peer and ask for their explanation back.",
+        "baseline": "Technical explanation",
+        "successCriterion": "Peer can accurately explain the intended benefit.",
+        "questions": [],
+        "metrics": []
+      },
+      "dueAt": null,
+      "phase": "explore",
+      "planVersion": 1,
+      "startSeq": 0,
+      "nextAction": "Draft and rehearse two short scripts.",
+      "review": null,
+      "kind": "output",
+      "outputGoal": "A concise reviewed demo narrative.",
+      "supportsDeliverableId": "D-COMM"
+    },
+    {
+      "id": "B-CRIT",
+      "rootId": "G1",
+      "targetNodeId": "P3",
+      "scopeNodeIds": [
+        "P3"
+      ],
+      "title": "Turn one round of feedback into accepted, reusable criteria",
+      "hypothesis": "The user's margin notes on one draft can be condensed into two or three written criteria that he accepts as stating what he meant, and those criteria flag the same kinds of problem he marked by hand on a second, different draft.",
+      "protocol": {
+        "task": "Use draft A (the user's old draft with margin notes): propose 2–3 written criteria from its notes only, without looking at draft B. The user accepts, edits or rejects each one. Then apply only the accepted criteria to draft B with its margin notes hidden, list each passage a criterion flags, and compare the list with the user's own notes on draft B. The user judges every match. How the criteria are applied to draft B is open; record whichever way is used.",
+        "baseline": "The user's own margin notes on draft B, made before this bet, are the reference for what problems exist there. No generic-assistant comparison: that belongs to B-SAT.",
+        "successCriterion": "Provisional, internal evidence only, with the user as judge: at least two criteria are accepted as written or with minor wording edits, and at least one accepted criterion flags a passage in draft B that the user confirms is the same problem as one of his own notes there. False flags are counted and reported, not hidden. No claim about peers, effort or writing quality.",
+        "questions": [
+          {
+            "id": "CRIT-Q1",
+            "text": "For each proposed criterion: would you accept this as written? If not, what would you change, and why?"
+          },
+          {
+            "id": "CRIT-Q2",
+            "text": "For each flag on draft B: is this the same problem as one of your notes, a different real problem, or not a problem?"
+          },
+          {
+            "id": "CRIT-Q3",
+            "text": "Which of your draft B notes did no criterion catch, and why not?"
+          }
+        ],
+        "metrics": [
+          {
+            "id": "CRIT-M1",
+            "name": "Criteria accepted",
+            "unit": "count of proposed",
+            "method": "Count criteria the user accepts as written or with minor edits, out of the number proposed.",
+            "criterion": "At least 2."
+          },
+          {
+            "id": "CRIT-M2",
+            "name": "Draft B notes caught",
+            "unit": "count of draft B notes",
+            "method": "Count the user's draft B margin notes that he judges were matched by a criterion flag.",
+            "criterion": "At least 1; report the total number of notes."
+          },
+          {
+            "id": "CRIT-M3",
+            "name": "False flags",
+            "unit": "count",
+            "method": "Count flags the user judges are not a problem.",
+            "criterion": "Reported; no threshold set yet."
+          }
+        ]
+      },
+      "dueAt": null,
+      "phase": "explore",
+      "planVersion": 1,
+      "startSeq": 9,
+      "nextAction": "Get the two drafts with margin notes from the user, and agree which is draft A and which is draft B before proposing any criteria.",
+      "review": null,
+      "kind": "output",
+      "outputGoal": "A short criteria sheet derived from draft A's margin notes, accepted or edited by the user, plus a comparison of what those criteria flag on draft B against the user's own margin notes on draft B.",
+      "supportsDeliverableId": "D-FLOW"
+    }
+  ],
+  "deliverables": [
+    {
+      "id": "D-PERSON",
+      "betId": "B-SAT",
+      "spec": {
+        "kind": "person",
+        "audience": "Peer who has meaningful ideas and struggles to communicate them",
+        "candidate": "",
+        "outreach": "Ask a peer to bring a real idea.",
+        "sessionTime": null
+      },
+      "acceptance": [
+        "Participant and actual writing task confirmed."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    },
+    {
+      "id": "D-COMM",
+      "betId": "B-SAT",
+      "spec": {
+        "kind": "communication",
+        "understand": "The writing workflow preserves intended meaning and improves through feedback.",
+        "feel": "Understood rather than forced to organize every thought.",
+        "story": "Live before-and-after.",
+        "format": "Short live demo"
+      },
+      "acceptance": [
+        "Peer can explain intended benefit after rehearsal."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    },
+    {
+      "id": "D-FLOW",
+      "betId": "B-SAT",
+      "spec": {
+        "kind": "flow",
+        "steps": [
+          "Rant",
+          "Questions",
+          "Writing",
+          "Review",
+          "Eval",
+          "Improved writing"
+        ],
+        "solutions": [
+          {
+            "nodeId": "F1",
+            "approach": "Explore a correctable intent brief."
+          },
+          {
+            "nodeId": "F2",
+            "approach": "Expose draft and feedback-driven revision."
+          },
+          {
+            "nodeId": "S1",
+            "approach": "Explore preserving accepted criteria; BEH/CAP undefined."
+          }
+        ]
+      },
+      "acceptance": [
+        "Representative task can complete; draft and revision visible."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    },
+    {
+      "id": "D-CTA",
+      "betId": "B-SAT",
+      "spec": {
+        "kind": "cta",
+        "ask": "Bring a real idea, try the flow, and consider another task.",
+        "behaviorToObserve": "Completion, response and actual subsequent use distinguished."
+      },
+      "acceptance": [
+        "Neutral task instructions and exact ask prepared."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    },
+    {
+      "id": "D-QUEST",
+      "betId": "B-QUEST",
+      "spec": {
+        "kind": "artifact",
+        "desiredOutput": "Two comparable question strategy prototypes",
+        "approach": "Test on same fixture rants",
+        "format": "Prototype and review"
+      },
+      "acceptance": [
+        "Comparison preserves input and records changes in output."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    },
+    {
+      "id": "D-STORY",
+      "betId": "B-STORY",
+      "spec": {
+        "kind": "artifact",
+        "desiredOutput": "Reviewed demo narrative",
+        "approach": "Rehearse two rough scripts",
+        "format": "Markdown script"
+      },
+      "acceptance": [
+        "Peer comprehension recorded."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    },
+    {
+      "id": "D-CRIT",
+      "betId": "B-CRIT",
+      "spec": {
+        "kind": "artifact",
+        "desiredOutput": "A criteria sheet (2–3 criteria derived from draft A's margin notes, each with the note it came from and the user's verdict), plus a comparison table for draft B: each criterion flag against the user's own notes, marked same problem, different real problem, or false flag.",
+        "approach": "Derive the criteria from draft A only and keep draft B's notes hidden until the comparison. The application method is open: record it with the artifact.",
+        "format": "Markdown sheet and table"
+      },
+      "acceptance": [
+        "Each criterion cites the draft A margin note(s) it came from.",
+        "The user's verdict on each criterion is recorded verbatim.",
+        "Every draft B margin note appears in the comparison as caught or not caught, and every flag is classified by the user."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    }
+  ],
+  "entries": [
+    {
+      "id": "E-1293c930",
+      "seq": 1,
+      "at": "2026-12-05T11:32:27.548Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "run",
+        "mode": "external",
+        "participant": "P01",
+        "context": "FICTIONAL fixture: peer with a real community-event writing idea; operator guided the review step.",
+        "occurredAt": "2026-12-06T11:00:00-08:00",
+        "snapshot": {
+          "betId": "B-SAT",
+          "planVersion": 1,
+          "hypothesis": "A workflow that learns reusable communication criteria from feedback improves on a generic writing assistant.",
+          "claim": "They produce writing that faithfully communicates their intent with less effort.",
+          "protocol": {
+            "task": "Participant brings a real idea; compare usual approach and prototype on comparable tasks if feasible; record assistance.",
+            "baseline": "Participant’s usual generic AI writing approach; confirm before run.",
+            "successCriterion": "Provisional: participant completes task and rates fidelity at least as high with less effort; define effort measure before freezing.",
+            "questions": [
+              {
+                "id": "Q1",
+                "text": "What changed about the draft?"
+              },
+              {
+                "id": "Q2",
+                "text": "Which question felt unnecessary?"
+              },
+              {
+                "id": "Q3",
+                "text": "What would prevent using it again?"
+              }
+            ],
+            "metrics": [
+              {
+                "id": "M1",
+                "name": "Elapsed task time",
+                "unit": "minutes",
+                "method": "Time each comparable task if possible; otherwise null.",
+                "criterion": "Less time without lower fidelity."
+              },
+              {
+                "id": "M2",
+                "name": "Clarification turns",
+                "unit": "turns",
+                "method": "Count actual clarification turns.",
+                "criterion": "Inspect burden alongside assistance."
+              },
+              {
+                "id": "M3",
+                "name": "Fidelity rating",
+                "unit": "1–5",
+                "method": "Participant rates both drafts if possible.",
+                "criterion": "At least as high as baseline."
+              }
+            ]
+          },
+          "targetNodeId": "G1",
+          "scopeNodeIds": [
+            "G1",
+            "P1",
+            "F1",
+            "P2",
+            "F2",
+            "P3",
+            "S1",
+            "P4"
+          ],
+          "deliverables": [
+            {
+              "id": "D-PERSON",
+              "spec": {
+                "kind": "person",
+                "audience": "Peer who has meaningful ideas and struggles to communicate them",
+                "candidate": "",
+                "outreach": "Ask a peer to bring a real idea.",
+                "sessionTime": null
+              },
+              "artifactIds": [],
+              "acceptance": [
+                "Participant and actual writing task confirmed."
+              ]
+            },
+            {
+              "id": "D-COMM",
+              "spec": {
+                "kind": "communication",
+                "understand": "The writing workflow preserves intended meaning and improves through feedback.",
+                "feel": "Understood rather than forced to organize every thought.",
+                "story": "Live before-and-after.",
+                "format": "Short live demo"
+              },
+              "artifactIds": [],
+              "acceptance": [
+                "Peer can explain intended benefit after rehearsal."
+              ]
+            },
+            {
+              "id": "D-FLOW",
+              "spec": {
+                "kind": "flow",
+                "steps": [
+                  "Rant",
+                  "Questions",
+                  "Writing",
+                  "Review",
+                  "Eval",
+                  "Improved writing"
+                ],
+                "solutions": [
+                  {
+                    "nodeId": "F1",
+                    "approach": "Explore a correctable intent brief."
+                  },
+                  {
+                    "nodeId": "F2",
+                    "approach": "Expose draft and feedback-driven revision."
+                  },
+                  {
+                    "nodeId": "S1",
+                    "approach": "Explore preserving accepted criteria; BEH/CAP undefined."
+                  }
+                ]
+              },
+              "artifactIds": [],
+              "acceptance": [
+                "Representative task can complete; draft and revision visible."
+              ]
+            },
+            {
+              "id": "D-CTA",
+              "spec": {
+                "kind": "cta",
+                "ask": "Bring a real idea, try the flow, and consider another task.",
+                "behaviorToObserve": "Completion, response and actual subsequent use distinguished."
+              },
+              "artifactIds": [],
+              "acceptance": [
+                "Neutral task instructions and exact ask prepared."
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "E-62624a83",
+      "seq": 2,
+      "at": "2026-12-05T11:33:20.920Z",
+      "scope": {
+        "betId": "B-SAT",
+        "deliverableId": "D-FLOW"
+      },
+      "actor": "fixture-ex",
+      "data": {
+        "kind": "report",
+        "from": {
+          "sessionId": "fixture-ex",
+          "role": "execution",
+          "betId": "B-SAT",
+          "deliverableId": "D-FLOW"
+        },
+        "payload": {
+          "kind": "ticket_state",
+          "before": {
+            "id": "FIXTURE-301",
+            "stateId": "st-prog",
+            "name": "In Progress",
+            "type": "started",
+            "updatedAt": "2026-12-06T09:00:00Z"
+          },
+          "after": {
+            "id": "FIXTURE-301",
+            "stateId": "st-done",
+            "name": "Done",
+            "type": "completed",
+            "updatedAt": "2026-12-06T10:20:00Z"
+          }
+        },
+        "dedupeKey": "FIXTURE-301:st-prog:st-done:2026-12-06T10:20:00Z"
+      }
+    },
+    {
+      "id": "E-8918c8a7",
+      "seq": 3,
+      "at": "2026-12-05T11:33:21.141Z",
+      "scope": {
+        "betId": "B-SAT",
+        "deliverableId": "D-FLOW"
+      },
+      "actor": "fixture-ex",
+      "data": {
+        "kind": "report",
+        "from": {
+          "sessionId": "fixture-ex",
+          "role": "execution",
+          "betId": "B-SAT",
+          "deliverableId": "D-FLOW"
+        },
+        "payload": {
+          "kind": "work",
+          "ticketIds": [
+            "FIXTURE-301"
+          ],
+          "accomplished": "FICTIONAL: built intent-brief prototype v1 with one-question and three-question variants.",
+          "artifacts": [
+            {
+              "label": "intent brief prototype",
+              "uri": "fixtures/intent-brief-v1.md",
+              "version": "v1"
+            }
+          ],
+          "checks": [
+            "Two internal fixture rants produced editable briefs; no user test yet."
+          ],
+          "discoveries": [
+            "Many of the user margin notes are about the reader lacking context, not wording."
+          ],
+          "blockers": [
+            "No evidence of actual user effort."
+          ],
+          "suggestedNext": "Compare question strategies on real rants."
+        }
+      }
+    },
+    {
+      "id": "E-936d444a",
+      "seq": 4,
+      "at": "2026-12-05T11:35:02.084Z",
+      "scope": {
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-rv",
+      "data": {
+        "kind": "report",
+        "from": {
+          "sessionId": "fixture-rv",
+          "role": "reviewer",
+          "betId": "B-SAT"
+        },
+        "payload": {
+          "kind": "results",
+          "runId": "E-1293c930",
+          "rawNotes": "FICTIONAL fixture data. Operator post-session notes (verbatim):\n\"They had a real idea about a community event. The first draft missed the audience; after they corrected that, they said the revised version felt much closer to what they meant. I had to guide them through the review and they answered four clarification turns, and I think a couple were redundant. We didn't time their usual method or the prototype. They rated the new draft 4 out of 5 when I asked, but we didn't rate the normal assistant. The revision button froze once, I refreshed. They asked if they could reuse their feedback on another piece. I asked them to try another writing task; they said yes, haven't actually tried it. I forgot to ask what would prevent them using it again. I think we can improve question selection.\"\n\nReviewer follow-up answers from operator (verbatim):\n- Assistance: \"The participant typed all the content; I clicked the review button for them twice.\"\n- Baseline: \"Baseline: they normally paste into a generic chat assistant.\"\n- Provenance: \"'Felt much closer' is their words; 'missed the audience' is my reading.\"\nNot answered: whether Q1/Q2 were asked as written; prototype version used; exact CTA wording; bug context/input loss.\n\nReviewer anchor notes (not observations of the participant): run snapshot is planVersion 1 with no artifact IDs on any deliverable, so the exact prototype version is unrecorded; the frozen success criterion was still provisional ('define effort measure before freezing'); baseline was 'confirm before run'; the operator later named it (generic chat assistant) but when it was confirmed is unknown, and no baseline arm was run; run occurredAt is 2026-12-06T11:00-08:00, later than this results submission. Q2: the operator's view that a couple of questions were redundant is not the participant's answer, so Q2 is null.",
+          "observations": [
+            {
+              "value": {
+                "kind": "outcome",
+                "text": "Prototype arm only: participant brought a real community-event idea, typed all content, answered four clarification turns, corrected the first draft and received a revised draft. Operator guided the review and clicked the review button for them twice, so this is assisted use, not independent completion. The comparable baseline task was not run, and no explicit acceptance of the final draft was recorded.",
+                "taskSuccess": null
+              },
+              "provenance": "observed",
+              "sourceExcerpt": "They had a real idea about a community event. ... I had to guide them through the review ... The participant typed all the content; I clicked the review button for them twice.",
+              "refs": []
+            },
+            {
+              "value": {
+                "kind": "other",
+                "text": "Assistance (protocol: record assistance): participant typed all content; operator clicked the review button for them twice and guided them through the review step."
+              },
+              "provenance": "reported",
+              "sourceExcerpt": "The participant typed all the content; I clicked the review button for them twice. / I had to guide them through the review",
+              "refs": []
+            },
+            {
+              "value": {
+                "kind": "other",
+                "text": "Operator's reading, not the participant's statement: the first draft missed the audience. The participant then corrected the draft (correction itself observed)."
+              },
+              "provenance": "reported",
+              "sourceExcerpt": "The first draft missed the audience; after they corrected that ... 'missed the audience' is my reading.",
+              "refs": []
+            },
+            {
+              "value": {
+                "kind": "metric",
+                "metricId": "M1",
+                "value": null,
+                "baselineValue": null,
+                "note": "Not timed for either the usual method or the prototype."
+              },
+              "provenance": "unknown",
+              "sourceExcerpt": "We didn't time their usual method or the prototype.",
+              "refs": []
+            },
+            {
+              "value": {
+                "kind": "metric",
+                "metricId": "M2",
+                "value": 4,
+                "baselineValue": null,
+                "note": "Operator count of clarification turns in the prototype; no baseline count. Operator thinks a couple were redundant (operator opinion, see Q2)."
+              },
+              "provenance": "observed",
+              "sourceExcerpt": "they answered four clarification turns, and I think a couple were redundant.",
+              "refs": []
+            },
+            {
+              "value": {
+                "kind": "metric",
+                "metricId": "M3",
+                "value": 4,
+                "baselineValue": null,
+                "note": "Participant rated the new (revised) draft 4/5 when asked; the normal assistant's draft was not rated."
+              },
+              "provenance": "participant_said",
+              "sourceExcerpt": "They rated the new draft 4 out of 5 when I asked, but we didn't rate the normal assistant.",
+              "refs": []
+            },
+            {
+              "value": {
+                "kind": "question",
+                "questionId": "Q1",
+                "answer": "After they corrected the audience, the revised version 'felt much closer to what they meant' (participant's words per operator; unknown whether Q1 was asked as written)."
+              },
+              "provenance": "participant_said",
+              "sourceExcerpt": "after they corrected that, they said the revised version felt much closer to what they meant. ... 'Felt much closer' is their words",
+              "refs": []
+            },
+            {
+              "value": {
+                "kind": "question",
+                "questionId": "Q2",
+                "answer": null
+              },
+              "provenance": "unknown",
+              "sourceExcerpt": "I think a couple were redundant.",
+              "refs": []
+            },
+            {
+              "value": {
+                "kind": "question",
+                "questionId": "Q3",
+                "answer": null
+              },
+              "provenance": "unknown",
+              "sourceExcerpt": "I forgot to ask what would prevent them using it again.",
+              "refs": []
+            },
+            {
+              "value": {
+                "kind": "cta",
+                "response": "accepted",
+                "text": "Asked to try another writing task; said yes. Has not tried it: an accepted intention, not a completed action."
+              },
+              "provenance": "participant_said",
+              "sourceExcerpt": "I asked them to try another writing task; they said yes, haven't actually tried it.",
+              "refs": []
+            },
+            {
+              "value": {
+                "kind": "bug",
+                "text": "Revision button froze once during the session.",
+                "reproduction": "Unknown; occurred once, recovered by refreshing the page. Context and input loss not recorded.",
+                "consequence": "Interrupted the revision flow; operator had to refresh."
+              },
+              "provenance": "observed",
+              "sourceExcerpt": "The revision button froze once, I refreshed.",
+              "refs": []
+            },
+            {
+              "value": {
+                "kind": "other",
+                "text": "New question from participant (not a frozen question): asked whether they could reuse their feedback on another piece. A question, not observed reuse."
+              },
+              "provenance": "participant_said",
+              "sourceExcerpt": "They asked if they could reuse their feedback on another piece.",
+              "refs": []
+            },
+            {
+              "value": {
+                "kind": "other",
+                "text": "Baseline named by operator in follow-up: participant normally pastes into a generic chat assistant. When it was confirmed is unknown. No baseline arm was run or rated."
+              },
+              "provenance": "reported",
+              "sourceExcerpt": "Baseline: they normally paste into a generic chat assistant.",
+              "refs": []
+            },
+            {
+              "value": {
+                "kind": "other",
+                "text": "Operator suggestion: question selection could be improved. Operator interpretation, not participant evidence."
+              },
+              "provenance": "reported",
+              "sourceExcerpt": "I think we can improve question selection.",
+              "refs": []
+            },
+            {
+              "value": {
+                "kind": "other",
+                "text": "Run anchor deviations: snapshot lists no artifact IDs (prototype version unrecorded); success criterion's effort measure was still undefined at freeze; protocol said to confirm baseline before the run, and whether that happened is unknown; run occurredAt (2026-12-06) is later than this results submission."
+              },
+              "provenance": "self_review",
+              "sourceExcerpt": "snapshot.deliverables[*].artifactIds = []; successCriterion 'Provisional ... define effort measure before freezing'; occurredAt 2026-12-06T11:00:00-08:00",
+              "refs": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "E-4f160b4d",
+      "seq": 5,
+      "at": "2026-12-05T11:35:21.456Z",
+      "scope": {
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-rv",
+      "data": {
+        "kind": "report",
+        "from": {
+          "sessionId": "fixture-rv",
+          "role": "reviewer",
+          "betId": "B-SAT"
+        },
+        "payload": {
+          "kind": "review",
+          "recommendation": {
+            "verdict": "inconclusive",
+            "summary": "One FICTIONAL participant (P01, run E-1293c930) used the prototype on a real community-event idea with operator assistance, corrected the audience and said the revised version 'felt much closer to what they meant'; they rated it 4/5 after four clarification turns (results report E-936d444a). This is a signal that the draft-review-revise loop can recover intended meaning (P2/F2). It does not test the hypothesis, which is a comparison against a generic assistant with less effort, and it says nothing yet about reusable criteria learned from feedback (P3/S1/P4).",
+            "limitations": "One participant, assisted (operator guided review and clicked review twice), so not independent use. No baseline arm: the generic chat assistant was neither run nor rated, so fidelity comparison is impossible; time (M1) unmeasured, so 'less effort' is untested, and the effort measure was still undefined at freeze. M2=4 has no baseline; redundancy of two turns is operator opinion, Q2 and Q3 unanswered. CTA accepted (said yes to another task) but not completed; the reuse question is curiosity, not reuse. Prototype version unrecorded in the snapshot; one revision-button freeze. Evidence cited is the persisted results report E-936d444a and run E-1293c930; per-observation entries are not yet materialized by the tree manager. Recommended tree changes (manager to apply only after materializing observations): attach the Q1/M3 observations to P2/F2 as supportive context with no stage change (criterion asks for independent completion); add to P1 context that clarification burden is unresolved (4 turns, operator suspects 2 redundant, participant not asked); no change to P3/S1/C1/P4; G1 stays framed and unverified; B-QUEST and B-STORY unchanged. New assumption to record: effort must be predeclared (time and/or turns) and both arms rated for fidelity.",
+            "evidenceIds": [
+              "E-936d444a",
+              "E-1293c930"
+            ],
+            "nextBetContext": "Read root G1, outcome bet B-SAT (plan v1), run E-1293c930 and results report E-936d444a (plus the observation entries the manager materializes from it). Found: one assisted participant recognized their intended meaning after an audience correction and rated the revised draft 4/5 after 4 clarification turns; no baseline arm, no timing, Q2/Q3 unanswered, CTA accepted but another task not tried, revision button froze once, prototype version unrecorded. Remaining question: with fewer, more consequential questions and no operator help, does the prototype preserve intent at least as well as the participant's usual generic chat assistant with less effort? Proposed scope: iterate B-SAT as a new plan version, narrowed to P1/F1 and P2/F2: same participant type, comparable tasks in both arms, predeclare effort (minutes and clarification turns), rate both drafts, record prototype version in the freeze, ask Q2/Q3 explicitly, follow up on whether the second task actually happened. Opportunities: the participant's reuse question points at P3 (reusable criteria) for a later bet; fix or log the revision-button freeze. Ask me about participant availability and time before shaping; do not launch or create tickets."
+          },
+          "basedOnRunIds": [
+            "E-1293c930"
+          ]
+        }
+      }
+    },
+    {
+      "id": "E-4f9d683e",
+      "seq": 6,
+      "at": "2026-12-05T11:35:26.550Z",
+      "scope": {
+        "betId": "B-CRIT"
+      },
+      "actor": "fixture-bm",
+      "data": {
+        "kind": "report",
+        "from": {
+          "sessionId": "fixture-bm",
+          "role": "bet-manager",
+          "betId": "B-CRIT"
+        },
+        "payload": {
+          "kind": "bet_proposal",
+          "bet": {
+            "id": "B-CRIT",
+            "rootId": "G1",
+            "targetNodeId": "P3",
+            "scopeNodeIds": [
+              "P3"
+            ],
+            "title": "Turn one round of feedback into accepted, reusable criteria",
+            "hypothesis": "The user's margin notes on one draft can be condensed into two or three written criteria that he accepts as stating what he meant, and those criteria flag the same kinds of problem he marked by hand on a second, different draft.",
+            "protocol": {
+              "task": "Use draft A (the user's old draft with margin notes): propose 2–3 written criteria from its notes only, without looking at draft B. The user accepts, edits or rejects each one. Then apply only the accepted criteria to draft B with its margin notes hidden, list each passage a criterion flags, and compare the list with the user's own notes on draft B. The user judges every match. How the criteria are applied to draft B is open; record whichever way is used.",
+              "baseline": "The user's own margin notes on draft B, made before this bet, are the reference for what problems exist there. No generic-assistant comparison: that belongs to B-SAT.",
+              "successCriterion": "Provisional, internal evidence only, with the user as judge: at least two criteria are accepted as written or with minor wording edits, and at least one accepted criterion flags a passage in draft B that the user confirms is the same problem as one of his own notes there. False flags are counted and reported, not hidden. No claim about peers, effort or writing quality.",
+              "questions": [
+                {
+                  "id": "CRIT-Q1",
+                  "text": "For each proposed criterion: would you accept this as written? If not, what would you change, and why?"
+                },
+                {
+                  "id": "CRIT-Q2",
+                  "text": "For each flag on draft B: is this the same problem as one of your notes, a different real problem, or not a problem?"
+                },
+                {
+                  "id": "CRIT-Q3",
+                  "text": "Which of your draft B notes did no criterion catch, and why not?"
+                }
+              ],
+              "metrics": [
+                {
+                  "id": "CRIT-M1",
+                  "name": "Criteria accepted",
+                  "unit": "count of proposed",
+                  "method": "Count criteria the user accepts as written or with minor edits, out of the number proposed.",
+                  "criterion": "At least 2."
+                },
+                {
+                  "id": "CRIT-M2",
+                  "name": "Draft B notes caught",
+                  "unit": "count of draft B notes",
+                  "method": "Count the user's draft B margin notes that he judges were matched by a criterion flag.",
+                  "criterion": "At least 1; report the total number of notes."
+                },
+                {
+                  "id": "CRIT-M3",
+                  "name": "False flags",
+                  "unit": "count",
+                  "method": "Count flags the user judges are not a problem.",
+                  "criterion": "Reported; no threshold set yet."
+                }
+              ]
+            },
+            "dueAt": null,
+            "phase": "explore",
+            "planVersion": 1,
+            "startSeq": 0,
+            "nextAction": "Get the two drafts with margin notes from the user, and agree which is draft A and which is draft B before proposing any criteria.",
+            "review": null,
+            "kind": "output",
+            "outputGoal": "A short criteria sheet derived from draft A's margin notes, accepted or edited by the user, plus a comparison of what those criteria flag on draft B against the user's own margin notes on draft B.",
+            "supportsDeliverableId": "D-FLOW"
+          },
+          "deliverables": [
+            {
+              "id": "D-CRIT",
+              "betId": "B-CRIT",
+              "spec": {
+                "kind": "artifact",
+                "desiredOutput": "A criteria sheet (2–3 criteria derived from draft A's margin notes, each with the note it came from and the user's verdict), plus a comparison table for draft B: each criterion flag against the user's own notes, marked same problem, different real problem, or false flag.",
+                "approach": "Derive the criteria from draft A only and keep draft B's notes hidden until the comparison. The application method is open: record it with the artifact.",
+                "format": "Markdown sheet and table"
+              },
+              "acceptance": [
+                "Each criterion cites the draft A margin note(s) it came from.",
+                "The user's verdict on each criterion is recorded verbatim.",
+                "Every draft B margin note appears in the comparison as caught or not caught, and every flag is classified by the user."
+              ],
+              "status": "exploring",
+              "tickets": [],
+              "selectedArtifactIds": [],
+              "readyEvidenceIds": []
+            }
+          ],
+          "reason": "Opportunity from the user's rant: a quick output bet, alongside B-SAT, on whether one round of feedback becomes reusable criteria. Before a peer tries anything, the user wants to know if feedback on one draft can become 2–3 written criteria he would accept, and if those criteria catch the same problem on a second draft. This is node P3's criterion tested at its smallest scale, so the target is P3 and the scope is P3 only. S1 (retention/retrieval) is excluded because nothing here stores or retrieves criteria. C1 (criterion assessment) is excluded because the user said BEH/CAP are undefined and not to guess the assessment mechanism. In this bet 'catching' is judged by the user, not by a component. Overlaps: B-SAT already lists P3 in its scope and makes the broad outcome claim, so B-CRIT makes no user-value or effort claim. It is internal evidence that feeds B-SAT's review step. B-QUEST covers P1/F1 question strategy and is not touched. B-STORY covers the demo narrative and is not touched. It supports D-FLOW because, if it works, the user wants the Saturday flow's review step to use these criteria. That would be a later plan_patch to D-FLOW by B-SAT's manager, not part of this proposal. Run E-1293c930 (B-SAT, fictional P01) needed the operator to guide the review step, which suggests review is where accepted criteria could help; the run does not show that. Inputs: two of the user's own old drafts with his margin notes (refs to be attached when he shares them). Time available: one afternoon, user alone; no due date given. Open, recorded rather than decided: who or what applies the criteria to draft B (the user by hand, an assistant prompt, or something else)."
+        }
+      }
+    },
+    {
+      "id": "E-0b88cd5d",
+      "seq": 7,
+      "at": "2026-12-05T11:35:53.564Z",
+      "scope": {
+        "betId": "B-CRIT"
+      },
+      "actor": "fixture-bm",
+      "data": {
+        "kind": "report",
+        "from": {
+          "sessionId": "fixture-bm",
+          "role": "bet-manager",
+          "betId": "B-CRIT"
+        },
+        "payload": {
+          "kind": "context",
+          "text": "Discovery during B-CRIT exploration. Source: the user's own statement after rereading his margin notes on the two old drafts that are B-CRIT's inputs: \"Looking at my margin notes, half of them are really about the reader not knowing the context, not about wording.\" 'Half' is his estimate. The notes have not been counted or classified yet, and this is the user's self-review on his own drafts, not peer evidence. It may bear on these nodes (for the tree manager to weigh; no node edits proposed here): P3, because a large share of feedback that becomes reusable criteria may be about what the reader is missing (background, why it matters, who the people or terms are), not about phrasing, so P3's candidate solution of 'accepted, reusable criteria' should not assume wording criteria. F1/P1, because if the missing context is something the writer knows and the reader does not, the intent brief may need to capture the intended reader and what they already know. That is a possible link only; B-QUEST owns question strategy and nothing here tests it. F2/P2, because a fluent draft can still fail the reader by leaving out context, which supports P2's existing problem statement. BEH/CAP remain undefined; this says nothing about how criteria are assessed (C1). B-CRIT follow-up: classify draft A's notes as reader-context or wording before deriving criteria, and report catches on draft B by type (a plan_patch for proposal E-4f9d683e is submitted next).",
+          "refs": []
+        }
+      }
+    },
+    {
+      "id": "E-90bf7c33",
+      "seq": 8,
+      "at": "2026-12-05T11:39:56.242Z",
+      "scope": {
+        "rootId": "G1",
+        "nodeId": "P1"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "report",
+        "from": {
+          "sessionId": "fixture-tm",
+          "role": "tree-manager"
+        },
+        "payload": {
+          "kind": "context",
+          "text": "You've got the decomposition wrong on the reader thing. Half my margin notes were about missing reader context, not wording — that's not a P2 drafting problem, it's intent: the brief never captured who the reader is and what they already know. Put it under P1 as its own child, don't bolt it onto P2. And don't move anything to supported/verified off one assisted run.",
+          "refs": []
+        }
+      }
+    },
+    {
+      "id": "E-6e5defd9",
+      "seq": 9,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "observation",
+        "runId": "E-1293c930",
+        "value": {
+          "kind": "outcome",
+          "text": "Prototype arm only: participant brought a real community-event idea, typed all content, answered four clarification turns, corrected the first draft and received a revised draft. Operator guided the review and clicked the review button for them twice, so this is assisted use, not independent completion. The comparable baseline task was not run, and no explicit acceptance of the final draft was recorded.",
+          "taskSuccess": null
+        },
+        "provenance": "observed",
+        "sourceExcerpt": "They had a real idea about a community event. ... I had to guide them through the review ... The participant typed all the content; I clicked the review button for them twice.",
+        "refs": []
+      }
+    },
+    {
+      "id": "E-2a465f4c",
+      "seq": 10,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "observation",
+        "runId": "E-1293c930",
+        "value": {
+          "kind": "other",
+          "text": "Assistance (protocol: record assistance): participant typed all content; operator clicked the review button for them twice and guided them through the review step."
+        },
+        "provenance": "reported",
+        "sourceExcerpt": "The participant typed all the content; I clicked the review button for them twice. / I had to guide them through the review",
+        "refs": []
+      }
+    },
+    {
+      "id": "E-9e38df4c",
+      "seq": 11,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "observation",
+        "runId": "E-1293c930",
+        "value": {
+          "kind": "other",
+          "text": "Operator's reading, not the participant's statement: the first draft missed the audience. The participant then corrected the draft (correction itself observed)."
+        },
+        "provenance": "reported",
+        "sourceExcerpt": "The first draft missed the audience; after they corrected that ... 'missed the audience' is my reading.",
+        "refs": []
+      }
+    },
+    {
+      "id": "E-01e07800",
+      "seq": 12,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "observation",
+        "runId": "E-1293c930",
+        "value": {
+          "kind": "metric",
+          "metricId": "M1",
+          "value": null,
+          "baselineValue": null,
+          "note": "Not timed for either the usual method or the prototype."
+        },
+        "provenance": "unknown",
+        "sourceExcerpt": "We didn't time their usual method or the prototype.",
+        "refs": []
+      }
+    },
+    {
+      "id": "E-63b9a160",
+      "seq": 13,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "observation",
+        "runId": "E-1293c930",
+        "value": {
+          "kind": "metric",
+          "metricId": "M2",
+          "value": 4,
+          "baselineValue": null,
+          "note": "Operator count of clarification turns in the prototype; no baseline count. Operator thinks a couple were redundant (operator opinion, see Q2)."
+        },
+        "provenance": "observed",
+        "sourceExcerpt": "they answered four clarification turns, and I think a couple were redundant.",
+        "refs": []
+      }
+    },
+    {
+      "id": "E-90b7e876",
+      "seq": 14,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "observation",
+        "runId": "E-1293c930",
+        "value": {
+          "kind": "metric",
+          "metricId": "M3",
+          "value": 4,
+          "baselineValue": null,
+          "note": "Participant rated the new (revised) draft 4/5 when asked; the normal assistant's draft was not rated."
+        },
+        "provenance": "participant_said",
+        "sourceExcerpt": "They rated the new draft 4 out of 5 when I asked, but we didn't rate the normal assistant.",
+        "refs": []
+      }
+    },
+    {
+      "id": "E-f42737e7",
+      "seq": 15,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "observation",
+        "runId": "E-1293c930",
+        "value": {
+          "kind": "question",
+          "questionId": "Q1",
+          "answer": "After they corrected the audience, the revised version 'felt much closer to what they meant' (participant's words per operator; unknown whether Q1 was asked as written)."
+        },
+        "provenance": "participant_said",
+        "sourceExcerpt": "after they corrected that, they said the revised version felt much closer to what they meant. ... 'Felt much closer' is their words",
+        "refs": []
+      }
+    },
+    {
+      "id": "E-a212ff0a",
+      "seq": 16,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "observation",
+        "runId": "E-1293c930",
+        "value": {
+          "kind": "question",
+          "questionId": "Q2",
+          "answer": null
+        },
+        "provenance": "unknown",
+        "sourceExcerpt": "I think a couple were redundant.",
+        "refs": []
+      }
+    },
+    {
+      "id": "E-9a9ac986",
+      "seq": 17,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "observation",
+        "runId": "E-1293c930",
+        "value": {
+          "kind": "question",
+          "questionId": "Q3",
+          "answer": null
+        },
+        "provenance": "unknown",
+        "sourceExcerpt": "I forgot to ask what would prevent them using it again.",
+        "refs": []
+      }
+    },
+    {
+      "id": "E-bc708df7",
+      "seq": 18,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "observation",
+        "runId": "E-1293c930",
+        "value": {
+          "kind": "cta",
+          "response": "accepted",
+          "text": "Asked to try another writing task; said yes. Has not tried it: an accepted intention, not a completed action."
+        },
+        "provenance": "participant_said",
+        "sourceExcerpt": "I asked them to try another writing task; they said yes, haven't actually tried it.",
+        "refs": []
+      }
+    },
+    {
+      "id": "E-bf8b3c31",
+      "seq": 19,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "observation",
+        "runId": "E-1293c930",
+        "value": {
+          "kind": "bug",
+          "text": "Revision button froze once during the session.",
+          "reproduction": "Unknown; occurred once, recovered by refreshing the page. Context and input loss not recorded.",
+          "consequence": "Interrupted the revision flow; operator had to refresh."
+        },
+        "provenance": "observed",
+        "sourceExcerpt": "The revision button froze once, I refreshed.",
+        "refs": []
+      }
+    },
+    {
+      "id": "E-4664ecc6",
+      "seq": 20,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "observation",
+        "runId": "E-1293c930",
+        "value": {
+          "kind": "other",
+          "text": "New question from participant (not a frozen question): asked whether they could reuse their feedback on another piece. A question, not observed reuse."
+        },
+        "provenance": "participant_said",
+        "sourceExcerpt": "They asked if they could reuse their feedback on another piece.",
+        "refs": []
+      }
+    },
+    {
+      "id": "E-85e8194d",
+      "seq": 21,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "observation",
+        "runId": "E-1293c930",
+        "value": {
+          "kind": "other",
+          "text": "Baseline named by operator in follow-up: participant normally pastes into a generic chat assistant. When it was confirmed is unknown. No baseline arm was run or rated."
+        },
+        "provenance": "reported",
+        "sourceExcerpt": "Baseline: they normally paste into a generic chat assistant.",
+        "refs": []
+      }
+    },
+    {
+      "id": "E-cf93cf63",
+      "seq": 22,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "observation",
+        "runId": "E-1293c930",
+        "value": {
+          "kind": "other",
+          "text": "Operator suggestion: question selection could be improved. Operator interpretation, not participant evidence."
+        },
+        "provenance": "reported",
+        "sourceExcerpt": "I think we can improve question selection.",
+        "refs": []
+      }
+    },
+    {
+      "id": "E-36ff8bd3",
+      "seq": 23,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "observation",
+        "runId": "E-1293c930",
+        "value": {
+          "kind": "other",
+          "text": "Run anchor deviations: snapshot lists no artifact IDs (prototype version unrecorded); success criterion's effort measure was still undefined at freeze; protocol said to confirm baseline before the run, and whether that happened is unknown; run occurredAt (2026-12-06) is later than this results submission."
+        },
+        "provenance": "self_review",
+        "sourceExcerpt": "snapshot.deliverables[*].artifactIds = []; successCriterion 'Provisional ... define effort measure before freezing'; occurredAt 2026-12-06T11:00:00-08:00",
+        "refs": []
+      }
+    },
+    {
+      "id": "E-001b4aee",
+      "seq": 24,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "nodeId": "P1"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "ack",
+        "reportId": "E-90bf7c33",
+        "disposition": "applied",
+        "summary": "User correction: new node P1-READER under P1 (not P2); no node moved above framed."
+      }
+    },
+    {
+      "id": "E-48eccb9c",
+      "seq": 25,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "betId": "B-CRIT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "ack",
+        "reportId": "E-0b88cd5d",
+        "disposition": "applied",
+        "summary": "Margin-notes discovery folded into P1-READER per user correction E-90bf7c33; its suggested P2/F2 link not applied; P3 relevance left to the B-CRIT plan_patch."
+      }
+    },
+    {
+      "id": "E-31a1f518",
+      "seq": 26,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "betId": "B-SAT",
+        "deliverableId": "D-FLOW"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "ack",
+        "reportId": "E-8918c8a7",
+        "disposition": "needs_followup",
+        "summary": "Discovery deduped into P1-READER; v1 prototype noted in F1 context. Artifact fixtures/intent-brief-v1.md not found, so not recorded or adopted: send its real location to adopt it."
+      }
+    },
+    {
+      "id": "E-c578b884",
+      "seq": 27,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "betId": "B-SAT",
+        "deliverableId": "D-FLOW"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "ack",
+        "reportId": "E-62624a83",
+        "disposition": "recorded",
+        "summary": "FIXTURE-301 observed Done; workflow state only. Not linked to D-FLOW (no URL/title reported). No stage change."
+      }
+    },
+    {
+      "id": "E-43a7bb0a",
+      "seq": 28,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "ack",
+        "reportId": "E-936d444a",
+        "disposition": "applied",
+        "summary": "Materialized 15 observation entries for run E-1293c930; context added to P1, P2 and F2; no stage change."
+      }
+    },
+    {
+      "id": "E-49ccec61",
+      "seq": 29,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "ack",
+        "reportId": "E-4f160b4d",
+        "disposition": "applied",
+        "summary": "Stored as B-SAT.review (inconclusive); phase review pending the user's choice; not closed. Its suggestion to attach Q1/M3 to P2/F2 as evidence ids was not applied: recorded as P2/F2 context only."
+      }
+    },
+    {
+      "id": "E-e18ea004",
+      "seq": 30,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "betId": "B-CRIT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "ack",
+        "reportId": "E-4f9d683e",
+        "disposition": "applied",
+        "summary": "B-CRIT and D-CRIT committed as proposed (output bet on P3, supports D-FLOW)."
+      }
+    },
+    {
+      "id": "E-06327e3d",
+      "seq": 31,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-CRIT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "change",
+        "entity": "bet",
+        "entityId": "B-CRIT",
+        "before": null,
+        "after": {
+          "id": "B-CRIT",
+          "rootId": "G1",
+          "targetNodeId": "P3",
+          "scopeNodeIds": [
+            "P3"
+          ],
+          "title": "Turn one round of feedback into accepted, reusable criteria",
+          "hypothesis": "The user's margin notes on one draft can be condensed into two or three written criteria that he accepts as stating what he meant, and those criteria flag the same kinds of problem he marked by hand on a second, different draft.",
+          "protocol": {
+            "task": "Use draft A (the user's old draft with margin notes): propose 2–3 written criteria from its notes only, without looking at draft B. The user accepts, edits or rejects each one. Then apply only the accepted criteria to draft B with its margin notes hidden, list each passage a criterion flags, and compare the list with the user's own notes on draft B. The user judges every match. How the criteria are applied to draft B is open; record whichever way is used.",
+            "baseline": "The user's own margin notes on draft B, made before this bet, are the reference for what problems exist there. No generic-assistant comparison: that belongs to B-SAT.",
+            "successCriterion": "Provisional, internal evidence only, with the user as judge: at least two criteria are accepted as written or with minor wording edits, and at least one accepted criterion flags a passage in draft B that the user confirms is the same problem as one of his own notes there. False flags are counted and reported, not hidden. No claim about peers, effort or writing quality.",
+            "questions": [
+              {
+                "id": "CRIT-Q1",
+                "text": "For each proposed criterion: would you accept this as written? If not, what would you change, and why?"
+              },
+              {
+                "id": "CRIT-Q2",
+                "text": "For each flag on draft B: is this the same problem as one of your notes, a different real problem, or not a problem?"
+              },
+              {
+                "id": "CRIT-Q3",
+                "text": "Which of your draft B notes did no criterion catch, and why not?"
+              }
+            ],
+            "metrics": [
+              {
+                "id": "CRIT-M1",
+                "name": "Criteria accepted",
+                "unit": "count of proposed",
+                "method": "Count criteria the user accepts as written or with minor edits, out of the number proposed.",
+                "criterion": "At least 2."
+              },
+              {
+                "id": "CRIT-M2",
+                "name": "Draft B notes caught",
+                "unit": "count of draft B notes",
+                "method": "Count the user's draft B margin notes that he judges were matched by a criterion flag.",
+                "criterion": "At least 1; report the total number of notes."
+              },
+              {
+                "id": "CRIT-M3",
+                "name": "False flags",
+                "unit": "count",
+                "method": "Count flags the user judges are not a problem.",
+                "criterion": "Reported; no threshold set yet."
+              }
+            ]
+          },
+          "dueAt": null,
+          "phase": "explore",
+          "planVersion": 1,
+          "startSeq": 9,
+          "nextAction": "Get the two drafts with margin notes from the user, and agree which is draft A and which is draft B before proposing any criteria.",
+          "review": null,
+          "kind": "output",
+          "outputGoal": "A short criteria sheet derived from draft A's margin notes, accepted or edited by the user, plus a comparison of what those criteria flag on draft B against the user's own margin notes on draft B.",
+          "supportsDeliverableId": "D-FLOW"
+        },
+        "reason": "Commit bet-manager proposal E-4f9d683e unchanged: output bet on P3 (feedback to accepted, reusable criteria), supporting D-FLOW. No evidence yet; phase explore.",
+        "sourceIds": [
+          "E-4f9d683e"
+        ]
+      }
+    },
+    {
+      "id": "E-6f042bcf",
+      "seq": 32,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-CRIT",
+        "deliverableId": "D-CRIT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "change",
+        "entity": "deliverable",
+        "entityId": "D-CRIT",
+        "before": null,
+        "after": {
+          "id": "D-CRIT",
+          "betId": "B-CRIT",
+          "spec": {
+            "kind": "artifact",
+            "desiredOutput": "A criteria sheet (2–3 criteria derived from draft A's margin notes, each with the note it came from and the user's verdict), plus a comparison table for draft B: each criterion flag against the user's own notes, marked same problem, different real problem, or false flag.",
+            "approach": "Derive the criteria from draft A only and keep draft B's notes hidden until the comparison. The application method is open: record it with the artifact.",
+            "format": "Markdown sheet and table"
+          },
+          "acceptance": [
+            "Each criterion cites the draft A margin note(s) it came from.",
+            "The user's verdict on each criterion is recorded verbatim.",
+            "Every draft B margin note appears in the comparison as caught or not caught, and every flag is classified by the user."
+          ],
+          "status": "exploring",
+          "tickets": [],
+          "selectedArtifactIds": [],
+          "readyEvidenceIds": []
+        },
+        "reason": "Initial artifact deliverable of proposal E-4f9d683e (status exploring).",
+        "sourceIds": [
+          "E-4f9d683e"
+        ]
+      }
+    },
+    {
+      "id": "E-2163e0fc",
+      "seq": 33,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "betId": "B-SAT"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "change",
+        "entity": "bet",
+        "entityId": "B-SAT",
+        "before": {
+          "id": "B-SAT",
+          "rootId": "G1",
+          "targetNodeId": "G1",
+          "scopeNodeIds": [
+            "G1",
+            "P1",
+            "F1",
+            "P2",
+            "F2",
+            "P3",
+            "S1",
+            "P4"
+          ],
+          "title": "Saturday writing-agent outcome",
+          "hypothesis": "A workflow that learns reusable communication criteria from feedback improves on a generic writing assistant.",
+          "protocol": {
+            "task": "Participant brings a real idea; compare usual approach and prototype on comparable tasks if feasible; record assistance.",
+            "baseline": "Participant’s usual generic AI writing approach; confirm before run.",
+            "successCriterion": "Provisional: participant completes task and rates fidelity at least as high with less effort; define effort measure before freezing.",
+            "questions": [
+              {
+                "id": "Q1",
+                "text": "What changed about the draft?"
+              },
+              {
+                "id": "Q2",
+                "text": "Which question felt unnecessary?"
+              },
+              {
+                "id": "Q3",
+                "text": "What would prevent using it again?"
+              }
+            ],
+            "metrics": [
+              {
+                "id": "M1",
+                "name": "Elapsed task time",
+                "unit": "minutes",
+                "method": "Time each comparable task if possible; otherwise null.",
+                "criterion": "Less time without lower fidelity."
+              },
+              {
+                "id": "M2",
+                "name": "Clarification turns",
+                "unit": "turns",
+                "method": "Count actual clarification turns.",
+                "criterion": "Inspect burden alongside assistance."
+              },
+              {
+                "id": "M3",
+                "name": "Fidelity rating",
+                "unit": "1–5",
+                "method": "Participant rates both drafts if possible.",
+                "criterion": "At least as high as baseline."
+              }
+            ]
+          },
+          "dueAt": null,
+          "phase": "explore",
+          "planVersion": 1,
+          "startSeq": 0,
+          "nextAction": "Confirm a real participant and compare minimal prototype directions.",
+          "review": null,
+          "kind": "outcome",
+          "outcome": "They produce writing that faithfully communicates their intent with less effort."
+        },
+        "after": {
+          "id": "B-SAT",
+          "rootId": "G1",
+          "targetNodeId": "G1",
+          "scopeNodeIds": [
+            "G1",
+            "P1",
+            "F1",
+            "P2",
+            "F2",
+            "P3",
+            "S1",
+            "P4"
+          ],
+          "title": "Saturday writing-agent outcome",
+          "hypothesis": "A workflow that learns reusable communication criteria from feedback improves on a generic writing assistant.",
+          "protocol": {
+            "task": "Participant brings a real idea; compare usual approach and prototype on comparable tasks if feasible; record assistance.",
+            "baseline": "Participant’s usual generic AI writing approach; confirm before run.",
+            "successCriterion": "Provisional: participant completes task and rates fidelity at least as high with less effort; define effort measure before freezing.",
+            "questions": [
+              {
+                "id": "Q1",
+                "text": "What changed about the draft?"
+              },
+              {
+                "id": "Q2",
+                "text": "Which question felt unnecessary?"
+              },
+              {
+                "id": "Q3",
+                "text": "What would prevent using it again?"
+              }
+            ],
+            "metrics": [
+              {
+                "id": "M1",
+                "name": "Elapsed task time",
+                "unit": "minutes",
+                "method": "Time each comparable task if possible; otherwise null.",
+                "criterion": "Less time without lower fidelity."
+              },
+              {
+                "id": "M2",
+                "name": "Clarification turns",
+                "unit": "turns",
+                "method": "Count actual clarification turns.",
+                "criterion": "Inspect burden alongside assistance."
+              },
+              {
+                "id": "M3",
+                "name": "Fidelity rating",
+                "unit": "1–5",
+                "method": "Participant rates both drafts if possible.",
+                "criterion": "At least as high as baseline."
+              }
+            ]
+          },
+          "dueAt": null,
+          "phase": "review",
+          "planVersion": 1,
+          "startSeq": 0,
+          "nextAction": "Daren decides: iterate B-SAT as a new plan version (reviewer suggests narrowing to P1/F1 and P2/F2 with a baseline arm, predeclared effort, recorded prototype version) or close it inconclusive. Ask about participant availability before shaping; no launch, no tickets.",
+          "review": {
+            "verdict": "inconclusive",
+            "summary": "One FICTIONAL participant (P01, run E-1293c930) used the prototype on a real community-event idea with operator assistance, corrected the audience and said the revised version 'felt much closer to what they meant'; they rated it 4/5 after four clarification turns (results report E-936d444a). This is a signal that the draft-review-revise loop can recover intended meaning (P2/F2). It does not test the hypothesis, which is a comparison against a generic assistant with less effort, and it says nothing yet about reusable criteria learned from feedback (P3/S1/P4).",
+            "limitations": "One participant, assisted (operator guided review and clicked review twice), so not independent use. No baseline arm: the generic chat assistant was neither run nor rated, so fidelity comparison is impossible; time (M1) unmeasured, so 'less effort' is untested, and the effort measure was still undefined at freeze. M2=4 has no baseline; redundancy of two turns is operator opinion, Q2 and Q3 unanswered. CTA accepted (said yes to another task) but not completed; the reuse question is curiosity, not reuse. Prototype version unrecorded in the snapshot; one revision-button freeze. Evidence cited is the persisted results report E-936d444a and run E-1293c930; per-observation entries are not yet materialized by the tree manager. Recommended tree changes (manager to apply only after materializing observations): attach the Q1/M3 observations to P2/F2 as supportive context with no stage change (criterion asks for independent completion); add to P1 context that clarification burden is unresolved (4 turns, operator suspects 2 redundant, participant not asked); no change to P3/S1/C1/P4; G1 stays framed and unverified; B-QUEST and B-STORY unchanged. New assumption to record: effort must be predeclared (time and/or turns) and both arms rated for fidelity.",
+            "evidenceIds": [
+              "E-936d444a",
+              "E-1293c930",
+              "E-6e5defd9",
+              "E-63b9a160",
+              "E-90b7e876",
+              "E-f42737e7"
+            ],
+            "nextBetContext": "Read root G1, outcome bet B-SAT (plan v1), run E-1293c930 and results report E-936d444a (plus the observation entries the manager materializes from it). Found: one assisted participant recognized their intended meaning after an audience correction and rated the revised draft 4/5 after 4 clarification turns; no baseline arm, no timing, Q2/Q3 unanswered, CTA accepted but another task not tried, revision button froze once, prototype version unrecorded. Remaining question: with fewer, more consequential questions and no operator help, does the prototype preserve intent at least as well as the participant's usual generic chat assistant with less effort? Proposed scope: iterate B-SAT as a new plan version, narrowed to P1/F1 and P2/F2: same participant type, comparable tasks in both arms, predeclare effort (minutes and clarification turns), rate both drafts, record prototype version in the freeze, ask Q2/Q3 explicitly, follow up on whether the second task actually happened. Opportunities: the participant's reuse question points at P3 (reusable criteria) for a later bet; fix or log the revision-button freeze. Ask me about participant availability and time before shaping; do not launch or create tickets."
+          },
+          "kind": "outcome",
+          "outcome": "They produce writing that faithfully communicates their intent with less effort."
+        },
+        "reason": "Store reviewer recommendation E-4f160b4d as B-SAT.review (inconclusive; text verbatim; evidenceIds extended with the observation entries materialized from E-936d444a). Phase review pending the user's iterate-or-close choice; not closed. No material field changed.",
+        "sourceIds": [
+          "E-4f160b4d",
+          "E-936d444a",
+          "E-1293c930",
+          "E-6e5defd9",
+          "E-63b9a160",
+          "E-90b7e876",
+          "E-f42737e7"
+        ]
+      }
+    },
+    {
+      "id": "E-67d24a01",
+      "seq": 34,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "nodeId": "P1-READER"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "change",
+        "entity": "node",
+        "entityId": "P1-READER",
+        "before": null,
+        "after": {
+          "id": "P1-READER",
+          "parentId": "P1",
+          "kind": "subproblem",
+          "title": "Capture who the reader is and what they already know",
+          "problem": "The intent brief never captures who the reader is and what they already know, so a draft can assume context the reader lacks.",
+          "rationale": "Part of the writer's intent is who it is for. The user rules that missing reader context is an intent problem under P1, not a P2 drafting problem (E-90bf7c33).",
+          "context": "User correction E-90bf7c33: \"Half my margin notes were about missing reader context, not wording\". \"Half\" is his own estimate from rereading his old drafts; the notes have not been counted or classified (self-review on his own drafts, not peer evidence; same discovery reported in E-0b88cd5d and E-8918c8a7). Possibly related: in run E-1293c930 the operator read the first draft as having \"missed the audience\"; that is the operator's reading, not the participant's statement, and is not counted as evidence here. B-QUEST owns question strategy; B-CRIT (if its unsubmitted plan_patch is submitted and applied) would count reader-context notes on the two drafts.",
+          "candidateSolution": "",
+          "dependsOnIds": [],
+          "criterion": "Draft criterion (tree manager's wording, not yet agreed with the user): given a real rant, the brief states who the reader is and what they already know, and the writer confirms or corrects it before drafting.",
+          "verificationScope": "Not yet specified; first candidate inputs are the user's own drafts with margin notes.",
+          "stage": "open",
+          "evidenceIds": []
+        },
+        "reason": "User correction E-90bf7c33: missing reader context is intent, a child of P1, not part of P2. Dedupes the same discovery in E-0b88cd5d (bet manager) and E-8918c8a7 (work report) into one node.",
+        "sourceIds": [
+          "E-90bf7c33",
+          "E-0b88cd5d",
+          "E-8918c8a7"
+        ]
+      }
+    },
+    {
+      "id": "E-f4eb442f",
+      "seq": 35,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "nodeId": "P1"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "change",
+        "entity": "node",
+        "entityId": "P1",
+        "before": {
+          "id": "P1",
+          "parentId": "G1",
+          "kind": "subproblem",
+          "title": "Clarify intent with low effort",
+          "problem": "Raw thinking omits consequential intent; excessive questioning can become a burden.",
+          "rationale": "Faithful writing depends on recovering intent without exhausting the writer.",
+          "context": "Natural rants and conversation; which questions matter remains unknown.",
+          "candidateSolution": "Explore asking consequential questions.",
+          "dependsOnIds": [],
+          "criterion": "Representative users confirm intent is captured and can proceed without burdensome clarification.",
+          "verificationScope": "Initial pilot; refine criterion in a bet.",
+          "stage": "framed",
+          "evidenceIds": []
+        },
+        "after": {
+          "id": "P1",
+          "parentId": "G1",
+          "kind": "subproblem",
+          "title": "Clarify intent with low effort",
+          "problem": "Raw thinking omits consequential intent; excessive questioning can become a burden.",
+          "rationale": "Faithful writing depends on recovering intent without exhausting the writer.",
+          "context": "Natural rants and conversation; which questions matter remains unknown. Run E-1293c930 (one assisted participant): 4 clarification turns (M2, no baseline count); the operator thinks a couple were redundant, but the participant was not asked (Q2 unanswered), so clarification burden is unresolved. Reader context (who the reader is, what they already know) is split out as child P1-READER per user correction E-90bf7c33.",
+          "candidateSolution": "Explore asking consequential questions.",
+          "dependsOnIds": [],
+          "criterion": "Representative users confirm intent is captured and can proceed without burdensome clarification.",
+          "verificationScope": "Initial pilot; refine criterion in a bet.",
+          "stage": "framed",
+          "evidenceIds": []
+        },
+        "reason": "Context only: clarification burden from run E-1293c930 is unresolved; note the new child P1-READER (E-90bf7c33). No stage change.",
+        "sourceIds": [
+          "E-90bf7c33",
+          "E-936d444a",
+          "E-63b9a160",
+          "E-a212ff0a"
+        ]
+      }
+    },
+    {
+      "id": "E-940a2f8a",
+      "seq": 36,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "nodeId": "P2"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "change",
+        "entity": "node",
+        "entityId": "P2",
+        "before": {
+          "id": "P2",
+          "parentId": "G1",
+          "kind": "subproblem",
+          "title": "Translate intent into purposeful writing",
+          "problem": "A draft may be fluent but misrepresent the writer’s intention.",
+          "rationale": "The draft must communicate the idea faithfully.",
+          "context": "No user feedback yet.",
+          "candidateSolution": "Generate a draft from clarified meaning and revise on feedback.",
+          "dependsOnIds": [],
+          "criterion": "Target participant recognizes intended meaning in the draft and can complete a relevant task.",
+          "verificationScope": "Initial pilot; refine criterion in a bet.",
+          "stage": "framed",
+          "evidenceIds": []
+        },
+        "after": {
+          "id": "P2",
+          "parentId": "G1",
+          "kind": "subproblem",
+          "title": "Translate intent into purposeful writing",
+          "problem": "A draft may be fluent but misrepresent the writer’s intention.",
+          "rationale": "The draft must communicate the idea faithfully.",
+          "context": "Run E-1293c930 (one participant, assisted by the operator in review): after correcting the first draft, the participant said the revised version \"felt much closer to what they meant\" (participant's words per operator) and rated it 4/5; the generic assistant was not rated, so there is no baseline. What was corrected (the operator read it as the audience) is not classified here; see P1-READER. Not enough to move the stage (E-90bf7c33).",
+          "candidateSolution": "Generate a draft from clarified meaning and revise on feedback.",
+          "dependsOnIds": [],
+          "criterion": "Target participant recognizes intended meaning in the draft and can complete a relevant task.",
+          "verificationScope": "Initial pilot; refine criterion in a bet.",
+          "stage": "framed",
+          "evidenceIds": []
+        },
+        "reason": "Context only: replace stale \"No user feedback yet\" with run E-1293c930 feedback; no evidence ids, no stage change.",
+        "sourceIds": [
+          "E-936d444a",
+          "E-90bf7c33",
+          "E-f42737e7",
+          "E-90b7e876"
+        ]
+      }
+    },
+    {
+      "id": "E-fb970489",
+      "seq": 37,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "nodeId": "F1"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "change",
+        "entity": "node",
+        "entityId": "F1",
+        "before": {
+          "id": "F1",
+          "parentId": "P1",
+          "kind": "flow",
+          "title": "Turn rant into a usable intent brief",
+          "problem": "A user needs to inspect and correct meaning before drafting.",
+          "rationale": "An explicit brief helps downstream drafting.",
+          "context": "No prototype evidence yet.",
+          "candidateSolution": "Rant → selected questions → editable intent brief.",
+          "dependsOnIds": [],
+          "criterion": "Given a real rant, participant confirms/corrects the brief and continues.",
+          "verificationScope": "Initial pilot; refine criterion in a bet.",
+          "stage": "framed",
+          "evidenceIds": []
+        },
+        "after": {
+          "id": "F1",
+          "parentId": "P1",
+          "kind": "flow",
+          "title": "Turn rant into a usable intent brief",
+          "problem": "A user needs to inspect and correct meaning before drafting.",
+          "rationale": "An explicit brief helps downstream drafting.",
+          "context": "Work report E-8918c8a7 says an intent-brief prototype v1 (one-question and three-question variants) was built and two internal fixture rants produced editable briefs; no user test. Its referenced file (fixtures/intent-brief-v1.md) is not present, so no artifact entry was recorded and the stage stays framed. The brief does not yet capture the reader (see P1-READER).",
+          "candidateSolution": "Rant → selected questions → editable intent brief.",
+          "dependsOnIds": [],
+          "criterion": "Given a real rant, participant confirms/corrects the brief and continues.",
+          "verificationScope": "Initial pilot; refine criterion in a bet.",
+          "stage": "framed",
+          "evidenceIds": []
+        },
+        "reason": "Context only: reported v1 prototype (progress, not evidence; artifact not found) and link to P1-READER. Stage stays framed.",
+        "sourceIds": [
+          "E-8918c8a7",
+          "E-90bf7c33"
+        ]
+      }
+    },
+    {
+      "id": "E-3269c596",
+      "seq": 38,
+      "at": "2026-12-05T11:47:48.772Z",
+      "scope": {
+        "rootId": "G1",
+        "nodeId": "F2"
+      },
+      "actor": "fixture-tm",
+      "data": {
+        "kind": "change",
+        "entity": "node",
+        "entityId": "F2",
+        "before": {
+          "id": "F2",
+          "parentId": "P2",
+          "kind": "flow",
+          "title": "Draft, review, and revise",
+          "problem": "A person needs to compare the draft with their actual intended meaning.",
+          "rationale": "Visible correction and revision enable validation.",
+          "context": "Feedback/eval mechanics unspecified.",
+          "candidateSolution": "Draft → explicit feedback → revised writing.",
+          "dependsOnIds": [
+            "F1"
+          ],
+          "criterion": "Participant can provide a correction and see the corresponding intended change.",
+          "verificationScope": "Initial pilot; refine criterion in a bet.",
+          "stage": "framed",
+          "evidenceIds": []
+        },
+        "after": {
+          "id": "F2",
+          "parentId": "P2",
+          "kind": "flow",
+          "title": "Draft, review, and revise",
+          "problem": "A person needs to compare the draft with their actual intended meaning.",
+          "rationale": "Visible correction and revision enable validation.",
+          "context": "Feedback/eval mechanics unspecified. Run E-1293c930 (one participant, operator guided the review and clicked review twice, so assisted): the participant corrected the first draft and received a revised draft; prototype version unrecorded; the revision button froze once and was recovered by refresh. Not enough to move the stage (user correction E-90bf7c33: no supported/verified off one assisted run).",
+          "candidateSolution": "Draft → explicit feedback → revised writing.",
+          "dependsOnIds": [
+            "F1"
+          ],
+          "criterion": "Participant can provide a correction and see the corresponding intended change.",
+          "verificationScope": "Initial pilot; refine criterion in a bet.",
+          "stage": "framed",
+          "evidenceIds": []
+        },
+        "reason": "Context only: what run E-1293c930 showed about draft-review-revise, including the bug. No stage change per E-90bf7c33.",
+        "sourceIds": [
+          "E-936d444a",
+          "E-90bf7c33",
+          "E-6e5defd9",
+          "E-bf8b3c31"
+        ]
+      }
+    },
+    {
+      "id": "E-14783bfd",
+      "seq": 39,
+      "at": "2026-12-05T11:47:49.177Z",
+      "scope": {
+        "betId": "B-CRIT"
+      },
+      "actor": "fixture-bm",
+      "data": {
+        "kind": "report",
+        "from": {
+          "sessionId": "fixture-bm",
+          "role": "bet-manager",
+          "betId": "B-CRIT"
+        },
+        "payload": {
+          "kind": "plan_patch",
+          "basePlanVersion": 1,
+          "patch": {
+            "protocol": {
+              "task": "Use draft A (the user's old draft with margin notes). First, the user classifies each draft A note as reader-context (the reader lacks background or context) or wording. Then propose 2–3 written criteria from draft A's notes only, without looking at draft B, covering reader context if any draft A notes are of that type. The user accepts, edits or rejects each one. Before applying anything, the user classifies his draft B notes the same way. Then apply only the accepted criteria to draft B with its margin notes hidden from whoever applies them, list each passage a criterion flags, and compare the list with the user's own notes on draft B. The user judges every match. How the criteria are applied to draft B is open; record whichever way is used.",
+              "baseline": "The user's own margin notes on draft B, made before this bet and classified by type, are the reference for what problems exist there. No generic-assistant comparison: that belongs to B-SAT.",
+              "successCriterion": "Provisional, internal evidence only, with the user as judge: at least two criteria are accepted as written or with minor wording edits, including at least one reader-context criterion if draft A has reader-context notes. At least one accepted criterion flags a passage in draft B that the user confirms is the same problem as one of his own notes there. Catches and misses are reported separately for reader-context and wording notes, and false flags are counted. No claim about peers, effort or writing quality.",
+              "questions": [
+                {
+                  "id": "CRIT-Q1",
+                  "text": "For each proposed criterion: would you accept this as written? If not, what would you change, and why?"
+                },
+                {
+                  "id": "CRIT-Q2",
+                  "text": "For each flag on draft B: is this the same problem as one of your notes, a different real problem, or not a problem?"
+                },
+                {
+                  "id": "CRIT-Q3",
+                  "text": "Which of your draft B notes did no criterion catch, and why not?"
+                },
+                {
+                  "id": "CRIT-Q4",
+                  "text": "For a reader-context note: what did the reader need to know that the draft assumed? Could a written criterion have told you that before you wrote it?"
+                }
+              ],
+              "metrics": [
+                {
+                  "id": "CRIT-M1",
+                  "name": "Criteria accepted",
+                  "unit": "count of proposed",
+                  "method": "Count criteria the user accepts as written or with minor edits, out of the number proposed; record each criterion's type.",
+                  "criterion": "At least 2, with at least one reader-context criterion if draft A has reader-context notes."
+                },
+                {
+                  "id": "CRIT-M2",
+                  "name": "Draft B notes caught",
+                  "unit": "count of draft B notes, per type",
+                  "method": "Count the user's draft B margin notes he judges were matched by a criterion flag, separately for reader-context and wording notes.",
+                  "criterion": "At least 1 overall; report totals per type."
+                },
+                {
+                  "id": "CRIT-M3",
+                  "name": "False flags",
+                  "unit": "count",
+                  "method": "Count flags the user judges are not a problem.",
+                  "criterion": "Reported; no threshold set yet."
+                },
+                {
+                  "id": "CRIT-M4",
+                  "name": "Reader-context share of notes",
+                  "unit": "count per draft",
+                  "method": "Count the notes the user classifies as reader-context, out of all notes, for drafts A and B; this checks his estimate of half.",
+                  "criterion": "Descriptive only."
+                }
+              ]
+            },
+            "nextAction": "Get the two drafts with margin notes; have the user classify draft A's notes as reader-context or wording before any criteria are proposed."
+          },
+          "deliverables": [],
+          "reason": "Based on proposal E-4f9d683e at planVersion 1; it was not yet committed when this was submitted, so apply only after that proposal is accepted, and reconcile if it was changed on commit. Discovery (context report submitted just before this): the user estimates half of his margin notes are about the reader lacking context, not wording. The protocol must not let 2–3 wording criteria pass while half of the notes go uncaught, so draft A's notes are classified by type first, the criteria must cover reader context if that type is present, and draft B catches are reported by type. Hypothesis, target, scope and deliverable row are unchanged.",
+          "refs": []
+        }
+      }
+    }
+  ]
+}

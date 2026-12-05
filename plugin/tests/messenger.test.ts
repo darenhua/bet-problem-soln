@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import { DRE6_MCP_TEXT, DRE6_TOOL_TEXT } from './dre6'
-import { isOrgSubmitCommand, parseAttachArgs, parseSubmitOutput, reportKindInCommand, linkedTickets, wakeText } from '../hooks/messenger-core'
+import { isOrgSubmitCommand, parseAttachArgs, parseSubmitOutput, pendingWakeText, reportEntries, reportKindInCommand, linkedTickets, wakeText } from '../hooks/messenger-core'
 
 const SAVE = 'mcp__claude_ai_Linear__save_issue'
 const GET = 'mcp__claude_ai_Linear__get_issue'
@@ -20,6 +20,10 @@ const SAVE_CREATE_TEXT = JSON.stringify({
 })
 const BINDING = { sessionId: 'S1', role: 'execution', betId: 'B1', deliverableId: 'D1' }
 const RUN = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } } as const
+/** A report Entry as `org read` / `org pending` print it. */
+const reportEntry = (id: string, kind: string, scope: Record<string, string> = { betId: 'B1', deliverableId: 'D1' }) => ({
+  id, seq: 1, at: '2026-12-05T12:00:00.000Z', scope, actor: 'S1', data: { kind: 'report', from: BINDING, payload: { kind } },
+})
 const ok = (stdout: unknown) => ({ value: { exitCode: 0, stdout: JSON.stringify(stdout), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
 
 type World = {
@@ -30,6 +34,10 @@ type World = {
   manager?: unknown
   mcpText?: string
   entries?: unknown[]
+  /** What `org pending` prints. */
+  pending?: unknown[]
+  /** Whether $.session.send is delivered (default true). Read at send time, so a test can flip it. */
+  delivered?: boolean
   tool: (e: Record<string, unknown>) => unknown
 }
 
@@ -42,6 +50,7 @@ function world(on: On, w: World) {
     if (e.argv[1] === 'submit') return ok(w.submit ?? { entryId: 'E-1', revision: 4, spooled: false, requestId: 'submit-x' })
     if (e.argv[1] === 'read') return ok({ entries: w.entries ?? [], deliverables: [{ id: 'D1', betId: 'B1', tickets: [{ id: 'DRE-6', url: 'u', title: 't', nodeIds: [] }] }] })
     if (e.argv[1] === 'sync') return ok({ replayed: 1, remaining: 0, errors: [] })
+    if (e.argv[1] === 'pending') return ok(w.pending ?? [])
     if (e.argv[1] === 'binding') return ok(w.manager === undefined ? { sessionId: 'TM', role: 'tree-manager' } : w.manager)
     return ok({})
   })
@@ -57,7 +66,7 @@ function world(on: On, w: World) {
   const sends: { to: string; text: string }[] = []
   on('session.send', (_, e) => {
     sends.push({ to: e.to, text: e.text })
-    return { isDelivered: true }
+    return w.delivered === false ? { isDelivered: false, reason: 'target busy' } : { isDelivered: true }
   })
   let nexts = 0
   on('tool.call', (_, e) => {
@@ -65,7 +74,7 @@ function world(on: On, w: World) {
     return w.tool(e as unknown as Record<string, unknown>) as never
   })
   const submits = () => runs.filter(r => r.argv[1] === 'submit')
-  return { runs, submits, mcpCalls, sends, nexts: () => nexts }
+  return { runs, submits, mcpCalls, sends, nexts: () => nexts, w }
 }
 
 test('a state change: next once, authoritative read, ticket_state submit with the contract dedupe key, manager woken', async ($, on) => {
@@ -179,6 +188,37 @@ for (const mode of ['refuse', 'throw', 'error'] as const) {
   })
 }
 
+test("fallback: the session's own get_issue after a no-op save gets the same freshness check and records nothing", async ($, on) => {
+  const later = JSON.stringify({ ...JSON.parse(SAVE_CANCEL_TEXT), updatedAt: '2026-12-05T15:00:00.000Z' })
+  const w = world(on, { mcp: 'refuse', tool: e => ({ result: {}, text: e.tool === GET ? DRE6_TOOL_TEXT : later }) })
+  await $.tool.call({ tool: SAVE, id: 'DRE-6', state: 'Canceled' })
+  const read = await $.tool.call({ tool: GET, id: 'DRE-6' })
+  expect(w.nexts()).toBe(2)
+  expect(w.submits()).toHaveLength(0)
+  expect(w.sends).toHaveLength(0)
+  expect(read.context ?? []).toEqual([])
+})
+
+test('fallback: a deduped submit asks for no work report and wakes nobody', async ($, on) => {
+  const w = world(on, {
+    mcp: 'refuse', submit: { entryId: 'E-1', revision: 4, deduped: true, spooled: false, requestId: 'r' },
+    tool: e => ({ result: {}, text: e.tool === GET ? DRE6_TOOL_TEXT : SAVE_CANCEL_TEXT }),
+  })
+  await $.tool.call({ tool: SAVE, id: 'DRE-6', state: 'Canceled' })
+  const read = await $.tool.call({ tool: GET, id: 'DRE-6' })
+  expect(w.submits()).toHaveLength(1)
+  expect(w.sends).toHaveLength(0)
+  expect((read.context ?? []).join('\n')).not.toMatch(/changed|work report/)
+})
+
+test("a deduped submit after the mod's own read asks for no work report and wakes nobody", async ($, on) => {
+  const w = world(on, { submit: { entryId: 'E-1', revision: 4, deduped: true, spooled: false, requestId: 'r' }, tool: () => ({ result: {}, text: SAVE_CANCEL_TEXT }) })
+  const ran = await $.tool.call({ tool: SAVE, id: 'DRE-6', state: 'Canceled' })
+  expect(w.submits()).toHaveLength(1)
+  expect(w.sends).toHaveLength(0)
+  expect(ran.context ?? []).toEqual([])
+})
+
 test('a get_issue nobody asked for records nothing', async ($, on) => {
   const w = world(on, { tool: () => ({ result: {}, text: DRE6_TOOL_TEXT }) })
   await $.tool.call({ tool: GET, id: 'DRE-6' })
@@ -206,7 +246,19 @@ test("an agent's own `org submit` through Bash wakes the manager; the Bash resul
   const ran = await $.tool.call({ tool: 'Bash', command })
   expect(w.nexts()).toBe(1)
   expect(ran.text).toBe(out)
-  expect(w.sends).toEqual([{ to: 'TM', text: wakeText('E-9', { sessionId: 'S1', role: 'reviewer', betId: 'B1', deliverableId: 'D1' }, 'results') }])
+  expect(w.sends).toEqual([{ to: 'TM', text: wakeText('E-9', { betId: 'B1', deliverableId: 'D1' }, 'results') }])
+})
+
+test('`org submit <file>` through Bash: the wake takes kind and scope from the persisted entry', async ($, on) => {
+  const out = JSON.stringify({ entryId: 'E-9', revision: 7, spooled: false, requestId: 'submit-y' })
+  const w = world(on, {
+    role: 'bet-manager', entries: [reportEntry('E-8', 'work'), reportEntry('E-9', 'bet_proposal', { betId: 'B2' })],
+    tool: () => ({ result: { stdout: out }, text: out }),
+  })
+  const ran = await $.tool.call({ tool: 'Bash', command: 'cd /ws && bin/org submit proposal.json' })
+  expect(ran.text).toBe(out)
+  expect(w.runs.map(x => x.argv[1])).toEqual(['read', 'binding'])
+  expect(w.sends).toEqual([{ to: 'TM', text: 'Organizer report E-9 persisted (bet B2, deliverable -, kind bet_proposal). Read pending reports and reconcile using your skills.' }])
 })
 
 test('other Bash commands, failed submits and replays wake nobody', async ($, on) => {
@@ -242,21 +294,45 @@ function commands(on: On) {
 }
 
 test('/org-sync replays the spool, reads linked tickets itself and records a changed state', async ($, on) => {
-  const w = world(on, { tool: () => ({ result: {} }) })
+  const w = world(on, { pending: [reportEntry('E-1', 'ticket_state')], tool: () => ({ result: {} }) })
   commands(on)
   await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
   const r = await $.command.run({ ...RUN, command: 'org-sync', args: '' })
-  expect(w.runs.map(x => x.argv[1])).toEqual(['sync', 'binding', 'read', 'submit', 'binding'])
+  expect(w.runs.map(x => x.argv[1])).toEqual(['sync', 'read', 'submit', 'pending', 'binding'])
+  expect(w.runs.find(x => x.argv[1] === 'pending')?.argv).toEqual(['/repo/bin/org', 'pending', '--workspace', '/ws', '--session', 'S1'])
   expect(w.mcpCalls.map(c => c.args.id)).toEqual(['DRE-6'])
   expect(w.submits()[0]?.argv).toContain(`DRE-6:${PROG}:${CANC}:2026-12-05T11:01:11.171Z`)
-  expect(r.text).toMatch(/spool: 1 replayed, 0 remaining; 1 linked ticket\(s\) checked/)
+  expect(r.text).toMatch(/spool: 1 replayed, 0 remaining; 1 linked ticket\(s\) checked; 1 report\(s\) pending/)
   expect(w.nexts()).toBe(0)
-  // The replayed spool wakes the manager; a synced (not just-made) change asks for no work report.
+  // One wake for what is pending; a synced (not just-made) change asks for no work report.
   expect(w.sends.map(x => x.text)).toEqual([
-    'Organizer: 1 spooled report(s) persisted (bet B1, deliverable D1). Read pending reports and reconcile using your skills.',
     'Organizer report E-1 persisted (bet B1, deliverable D1, kind ticket_state). Read pending reports and reconcile using your skills.',
   ])
   expect((r.context ?? []).join('\n')).not.toMatch(/work report/)
+})
+
+test('/org-sync wakes the manager when an earlier wake was refused', async ($, on) => {
+  const w = world(on, { delivered: false, pending: [reportEntry('E-1', 'ticket_state')], tool: () => ({ result: {}, text: SAVE_CANCEL_TEXT }) })
+  commands(on)
+  await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
+  const ran = await $.tool.call({ tool: SAVE, id: 'DRE-6', state: 'Canceled' })
+  expect(ran.context?.[0]).toMatch(/the tree manager was not woken \(target busy\)/)
+  expect(w.sends).toHaveLength(1)
+  w.w.delivered = true
+  const r = await $.command.run({ ...RUN, command: 'org-sync', args: '' })
+  // Nothing new to submit (the transition was already sent), and the spool replay is not what wakes.
+  expect(w.submits()).toHaveLength(1)
+  expect(w.sends).toHaveLength(2)
+  expect(w.sends[1]).toEqual({ to: 'TM', text: 'Organizer report E-1 persisted (bet B1, deliverable D1, kind ticket_state). Read pending reports and reconcile using your skills.' })
+  expect(r.context ?? []).toEqual([])
+})
+
+test('/org-sync sends one short wake for several pending reports', async ($, on) => {
+  const w = world(on, { pending: [reportEntry('E-1', 'ticket_state'), reportEntry('E-2', 'work'), reportEntry('E-3', 'review')], tool: () => ({ result: {} }) })
+  commands(on)
+  await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
+  await $.command.run({ ...RUN, command: 'org-sync', args: '' })
+  expect(w.sends.map(x => x.text)).toEqual(['Organizer: 3 reports are pending (oldest E-1). Read pending reports and reconcile using your skills.'])
 })
 
 test('/org-sync skips a transition the workspace already holds', async ($, on) => {
@@ -266,6 +342,8 @@ test('/org-sync skips a transition the workspace already holds', async ($, on) =
   await $.command.run({ ...RUN, command: 'org-sync', args: '' })
   expect(w.mcpCalls).toHaveLength(1)
   expect(w.submits()).toHaveLength(0)
+  // `org sync` reports 1 replayed, but nothing is pending (an already-applied replay): nobody is woken.
+  expect(w.sends).toHaveLength(0)
 })
 
 test('a history entry that repeats the same state is not a transition', async ($, on) => {
@@ -335,4 +413,10 @@ test('pure helpers', () => {
   ] }
   expect(linkedTickets(state, { sessionId: 's', role: 'execution', betId: 'B1', deliverableId: 'D1' })).toEqual(['DRE-6', 'DRE-7'])
   expect(linkedTickets(state, { sessionId: 's', role: 'bet-manager', betId: 'B1' })).toEqual(['DRE-6', 'DRE-7', 'DRE-8'])
+  // Report entries from `org read` (State) or `org pending` (Entry[]); other entries are skipped.
+  const ack = { id: 'E-5', seq: 5, at: 'x', scope: {}, actor: 'TM', data: { kind: 'ack', reportId: 'E-1', disposition: 'applied', summary: '' } }
+  expect(reportEntries({ entries: [reportEntry('E-1', 'work'), ack] })).toEqual([{ entryId: 'E-1', kind: 'work', betId: 'B1', deliverableId: 'D1' }])
+  expect(reportEntries([reportEntry('E-2', 'review', { betId: 'B2' })])).toEqual([{ entryId: 'E-2', kind: 'review', betId: 'B2' }])
+  expect(reportEntries(undefined)).toEqual([])
+  expect(pendingWakeText([])).toBeNull()
 })

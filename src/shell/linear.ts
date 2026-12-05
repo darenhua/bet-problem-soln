@@ -51,9 +51,10 @@ export type ParsedIssue = {
   history: HistoryEntry[];
 };
 /**
- * `after.updatedAt` is the issue's `updatedAt` (what docs/CONTRACTS.md keys dedupe on); `before.updatedAt`
- * is the earlier entry's `startedAt`. `at` is when the current state was entered (last entry's
- * `startedAt`): stable across unrelated edits, so the mod uses it to recognise a transition it already sent.
+ * `after.updatedAt` is the current state's `stateHistory` `startedAt`, not the issue's `updatedAt` (that is
+ * only the fallback when the entry has no `startedAt`); it is the timestamp docs/CONTRACTS.md keys dedupe on.
+ * `before.updatedAt` is the earlier entry's `startedAt`. `at` is the last entry's `startedAt` alone (null
+ * without one): stable across unrelated edits, so the mod uses it to recognise a transition it already sent.
  */
 export type Transition = { before: TicketState | null; after: TicketState; at: string | null };
 export type ChangeKind = 'completed' | 'canceled' | 'duplicate' | 'reopened' | 'started' | 'moved' | 'none' | 'unknown';

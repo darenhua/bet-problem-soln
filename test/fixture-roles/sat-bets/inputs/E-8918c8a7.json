@@ -1,0 +1,43 @@
+{
+ "id": "E-8918c8a7",
+ "seq": 3,
+ "at": "2026-12-05T11:33:21.141Z",
+ "scope": {
+  "betId": "B-SAT",
+  "deliverableId": "D-FLOW"
+ },
+ "actor": "fixture-ex",
+ "data": {
+  "kind": "report",
+  "from": {
+   "sessionId": "fixture-ex",
+   "role": "execution",
+   "betId": "B-SAT",
+   "deliverableId": "D-FLOW"
+  },
+  "payload": {
+   "kind": "work",
+   "ticketIds": [
+    "FIXTURE-301"
+   ],
+   "accomplished": "FICTIONAL: built intent-brief prototype v1 with one-question and three-question variants.",
+   "artifacts": [
+    {
+     "label": "intent brief prototype",
+     "uri": "fixtures/intent-brief-v1.md",
+     "version": "v1"
+    }
+   ],
+   "checks": [
+    "Two internal fixture rants produced editable briefs; no user test yet."
+   ],
+   "discoveries": [
+    "Many of the user margin notes are about the reader lacking context, not wording."
+   ],
+   "blockers": [
+    "No evidence of actual user effort."
+   ],
+   "suggestedNext": "Compare question strategies on real rants."
+  }
+ }
+}

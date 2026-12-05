@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyRequest, digest, reduce, snapshotRun, validate } from './reduce';
-import { OrgError, State, emptyDoc, emptyState, type ApplyMeta, type ApplyRequest, type Binding, type Command, type Deliverable, type ProblemNode, type Report } from './types';
+import { OrgError, State, WorkspaceDoc, emptyDoc, emptyState, type ApplyMeta, type ApplyRequest, type Binding, type Command, type Deliverable, type ProblemNode, type Report } from './types';
 
 const SEED: State = State.parse(JSON.parse(readFileSync(new URL('../../examples/seed-state.json', import.meta.url), 'utf8')));
 const TM: Binding = { sessionId: 'tm-1', role: 'tree-manager' };
@@ -452,5 +452,35 @@ describe('batch labels and dedupe reporting', () => {
     const again = run(s1.state, EXEC, [submit(ts, { betId: 'B-SAT', deliverableId: 'D-FLOW' }, 'DRE-6:none:s1:t1')]);
     expect(again.result.deduped).toEqual(s1.result.entryIds);
     expect(s1.result.deduped).toBeUndefined();
+  });
+
+  it('a replayed apply returns the same ApplyResult as the first time, deduped and labels included', () => {
+    const ts: Report = { kind: 'ticket_state', before: null, after: { id: 'DRE-7', stateId: 's1', name: 'Todo', type: 'unstarted', updatedAt: 't1' } };
+    const scope = { betId: 'B-SAT', deliverableId: 'D-FLOW' };
+    const d0 = applyRequest({ ...emptyDoc(), state: SEED }, { actor: EXEC, requestId: 'first', commands: [submit(ts, scope, 'DRE-7:none:s1:t1')] }, metaGen(100));
+    const dupReq: ApplyRequest = { actor: EXEC, requestId: 'dup', commands: [submit(ts, scope, 'DRE-7:none:s1:t1')] };
+    const d1 = applyRequest(d0.doc, dupReq, metaGen(200));
+    expect(d1.result.deduped).toEqual(d0.result.entryIds);
+    const d1r = applyRequest(d1.doc, dupReq, metaGen(300));
+    expect(d1r.replayed).toBe(true);
+    expect(d1r.result).toEqual(d1.result);
+
+    const labelled: ApplyRequest = { actor: TM, requestId: 'lab', expectedRevision: d1.doc.state.revision, commands: [
+      { type: 'entry.add', scope: { betId: 'B-SAT' }, data: { kind: 'artifact', label: 'x', approach: 'a', refs: [] }, as: '$art' },
+    ] };
+    const l1 = applyRequest(d1.doc, labelled, metaGen(400));
+    expect(l1.result.labels?.$art).toBeDefined();
+    const l1r = applyRequest(l1.doc, labelled, metaGen(500));
+    expect(l1r.replayed).toBe(true);
+    expect(l1r.result).toEqual(l1.result);
+    // A plain apply stores neither field, so its replay stays { revision, entryIds }.
+    expect(Object.keys(d0.doc.receipts.first).sort()).toEqual(['digest', 'entryIds', 'revision']);
+    expect(Object.keys(applyRequest(d0.doc, { actor: EXEC, requestId: 'first', commands: [submit(ts, scope, 'DRE-7:none:s1:t1')] }, metaGen(600)).result).sort()).toEqual(['entryIds', 'revision']);
+  });
+
+  it('receipts written before deduped/labels existed still parse and replay', () => {
+    const old = WorkspaceDoc.parse({ state: emptyState(), receipts: { r: { digest: 'd', revision: 1, entryIds: ['E-1'] } } });
+    expect(old.receipts.r).toEqual({ digest: 'd', revision: 1, entryIds: ['E-1'] });
+    expect(WorkspaceDoc.safeParse({ state: emptyState(), receipts: { r: { digest: 'd', revision: 1, entryIds: [], deduped: ['E-1'], labels: { $a: 'E-2' } } } }).success).toBe(true);
   });
 });

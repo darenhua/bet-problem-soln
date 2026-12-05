@@ -8,8 +8,10 @@ The following evidence is fictional and illustrates different standards.
 | v1 prototype generates editable briefs for two fixtures | F1 prototyped | Real users need less effort |
 | Internal tests establish S1 retrieves the accepted criterion in all defined fixtures, recorded as an internal run with `output_check` observations | S1 supported or verified **only** against a predeclared technical criterion matching those fixtures, citing those observation IDs | P3's real-world usefulness or G1 verified |
 | Peer says “looks cool” in rehearsal | Communication received reaction; preserve quote as reported | Target user completed a task |
-| P01 confirms meaning of a real draft, but required many interventions | P2 supported narrowly; P1 effort criterion remains open/prototyped | G1 verified or lower effort |
+| P01 confirms meaning of a real draft, but required many interventions | P2 stays at its current stage (framed or prototyped) and records the assisted result in context; P1 effort criterion remains open/prototyped | P2 supported, G1 verified or lower effort |
 | P02 actually repeats the task without help and recorded baseline/task metrics meet criterion | Supports G1 for those tested participants and tasks; manager determines whether scoped criterion is met | All writers or long-term retention |
+
+An assisted run is not independent use, so it adds context, not a stage; one run can make P2 supported only if it was unassisted and P2's verificationScope is narrowed to that participant and task.
 
 Evidence for a stage must be an artifact, artifact review, run, observation or a results/review/prototype_review report from the same root. Ticket-state, work, context and plan reports are progress, so the reducer rejects them as the only evidence.
 

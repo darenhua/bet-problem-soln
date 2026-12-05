@@ -281,31 +281,81 @@ function readPidFile(file: string): number | null {
   }
 }
 
-/** Exclusive instance lock (O_EXCL). A lock whose pid is dead is taken over. Returns a release function. */
-export function acquireLock(workspace: string): () => void {
+function readText(file: string): string | null {
+  try { return fs.readFileSync(file, 'utf8'); } catch { return null; }
+}
+
+/** Test seam for the stale-lock race: called after a lock is judged stale, before it is renamed away. */
+export type LockHooks = { afterStaleCheck?: (staleContent: string) => void };
+
+/**
+ * Exclusive instance lock. server.lock holds "<pid> <token>" (pid first, so lockHolder still reads it);
+ * the token is fresh per acquisition. It is created exclusively (a complete temp file hard-linked into
+ * place, which fails if the lock exists). A lock whose pid is dead is taken over
+ * safely: it is renamed away to a unique name, the renamed file is checked to be the very stale content
+ * that was examined (otherwise a racing server's fresh lock was moved: it is linked back and this
+ * attempt fails), and only then is the new lock created. release() removes the lock only while it
+ * still holds this acquisition's token, so a loser can never delete a winner's lock.
+ */
+export function acquireLock(workspace: string, hooks: LockHooks = {}): () => void {
   const p = paths(workspace);
   ensureDir(p.dir);
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const token = randomBytes(8).toString('hex');
+  const content = `${process.pid} ${token}`;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    // The full content goes to a private temp file first and is then hard-linked into place: link fails
+    // with EEXIST like O_EXCL, and the lock is never visible empty (an empty lock would look stale).
+    const tmp = `${p.lock}.new-${process.pid}-${randomBytes(4).toString('hex')}`;
+    let won = false;
     try {
-      const fd = fs.openSync(p.lock, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY, FILE_MODE);
-      fs.writeSync(fd, String(process.pid));
-      fs.fsyncSync(fd);
-      fs.closeSync(fd);
+      const fd = fs.openSync(tmp, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY, FILE_MODE);
+      try {
+        fs.writeSync(fd, content);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      fs.linkSync(tmp, p.lock);
+      won = true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+    } finally {
+      try { fs.unlinkSync(tmp); } catch { /* ignore */ }
+    }
+    if (won) {
+      fsyncDir(p.dir);
       let released = false;
       return () => {
         if (released) return;
         released = true;
-        if (readPidFile(p.lock) === process.pid) try { fs.unlinkSync(p.lock); } catch { /* ignore */ }
+        if (readText(p.lock) === content) try { fs.unlinkSync(p.lock); } catch { /* ignore */ }
       };
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      const holder = readPidFile(p.lock);
-      if (holder !== null && pidAlive(holder)) {
-        throw new ShellError('locked', `Another organizer server (pid ${holder}) holds ${p.lock}. Only one writer may run per workspace.`);
-      }
-      // Stale (dead pid or unreadable): take it over.
-      try { fs.unlinkSync(p.lock); } catch { /* raced; retry */ }
     }
+    const seen = readText(p.lock);
+    if (seen === null) continue; // vanished between open and read: try again
+    const holder = readPidFile(p.lock);
+    if (holder !== null && pidAlive(holder)) {
+      throw new ShellError('locked', `Another organizer server (pid ${holder}) holds ${p.lock}. Only one writer may run per workspace.`);
+    }
+    // Stale (dead pid or unreadable). Move it aside under a unique name; a plain unlink could delete a
+    // lock another server created after we looked.
+    hooks.afterStaleCheck?.(seen);
+    const aside = `${p.lock}.stale-${process.pid}-${randomBytes(4).toString('hex')}`;
+    try {
+      fs.renameSync(p.lock, aside);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue; // someone else moved it: retry
+      throw e;
+    }
+    const moved = readText(aside);
+    if (moved !== seen) {
+      // We moved a lock that was created after our stale check. Put it back without overwriting anything.
+      try { fs.linkSync(aside, p.lock); } catch { /* a third server took the slot; its lock stands */ }
+      try { fs.unlinkSync(aside); } catch { /* ignore */ }
+      const now = readPidFile(p.lock);
+      throw new ShellError('locked', `Another organizer server${now !== null ? ` (pid ${now})` : ''} took over ${p.lock} first. Only one writer may run per workspace.`);
+    }
+    try { fs.unlinkSync(aside); } catch { /* ignore */ }
   }
   throw new ShellError('locked', `Could not acquire ${p.lock}.`);
 }
@@ -419,47 +469,94 @@ export function spoolFileName(requestId: string): string {
   return `x-${Buffer.from(requestId, 'utf8').toString('hex').slice(0, 200)}.json`;
 }
 
-export function spoolWrite(workspace: string, request: ApplyRequest): string {
+/**
+ * A spool file is an envelope { spooledAt, seq, request }. `seq` orders the queue: it is
+ * max(now in µs, highest existing seq + 1) when a request is first spooled and is kept when the same
+ * requestId is spooled again, so a retry never moves a report behind newer ones. Files written before
+ * the envelope (a bare ApplyRequest) are still read; their seq is their mtime in µs.
+ */
+export type SpoolEnvelope = { spooledAt: string; seq: number; request: ApplyRequest };
+
+function readSpoolFile(file: string): { request: ApplyRequest | null; seq: number; error?: string } {
+  let mtimeSeq = 0;
+  try { mtimeSeq = Math.floor(fs.statSync(file).mtimeMs * 1000); } catch { /* ignore */ }
+  let raw: any;
+  try {
+    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    return { request: null, seq: mtimeSeq, error: (e as Error).message };
+  }
+  const isEnvelope = raw && typeof raw === 'object' && !Array.isArray(raw) && 'request' in raw && !('actor' in raw);
+  const parsed = ApplyRequest.safeParse(isEnvelope ? raw.request : raw);
+  const seq = isEnvelope && Number.isSafeInteger(raw.seq) ? raw.seq : mtimeSeq;
+  return parsed.success ? { request: parsed.data, seq } : { request: null, seq, error: 'not an ApplyRequest' };
+}
+
+function spoolNames(dir: string): string[] {
+  try {
+    return fs.readdirSync(dir).filter((n) => n.endsWith('.json') && !n.startsWith('.'));
+  } catch {
+    return [];
+  }
+}
+
+export function spoolWrite(workspace: string, request: ApplyRequest, now: Date = new Date()): string {
   const p = paths(workspace);
   ensureDir(p.dir);
   ensureDir(p.pending);
   const req = ApplyRequest.parse(request);
-  const file = path.join(p.pending, spoolFileName(req.requestId));
-  writeJson(file, req);
+  const name = spoolFileName(req.requestId);
+  const file = path.join(p.pending, name);
+  let seq: number;
+  let spooledAt = now.toISOString();
+  if (exists(file)) {
+    const prev = readSpoolFile(file);
+    seq = prev.seq;
+    try {
+      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (typeof raw?.spooledAt === 'string') spooledAt = raw.spooledAt;
+    } catch { /* keep now */ }
+  } else {
+    let max = 0;
+    for (const n of spoolNames(p.pending)) max = Math.max(max, readSpoolFile(path.join(p.pending, n)).seq);
+    seq = Math.max(now.getTime() * 1000, max + 1);
+  }
+  const envelope: SpoolEnvelope = { spooledAt, seq, request: req };
+  writeJson(file, envelope);
   return file;
 }
 
-export type SpoolItem = { file: string; request: ApplyRequest | null; error?: string; mtimeMs: number };
+export type SpoolItem = { file: string; request: ApplyRequest | null; error?: string; seq: number };
 
-/** Spooled requests, oldest first (mtime, then name). Unreadable files are listed with `error`. */
+/** Spooled requests, oldest first (seq, then name). Unreadable files are listed with `error`. */
 export function spoolList(workspace: string): SpoolItem[] {
   const dir = paths(workspace).pending;
-  let names: string[];
-  try {
-    names = fs.readdirSync(dir).filter((n) => n.endsWith('.json') && !n.startsWith('.'));
-  } catch {
-    return [];
-  }
-  const items: SpoolItem[] = names.map((n) => {
+  const items: SpoolItem[] = spoolNames(dir).map((n) => {
     const file = path.join(dir, n);
-    let mtimeMs = 0;
-    try { mtimeMs = fs.statSync(file).mtimeMs; } catch { /* ignore */ }
-    try {
-      const parsed = ApplyRequest.safeParse(JSON.parse(fs.readFileSync(file, 'utf8')));
-      return parsed.success ? { file, request: parsed.data, mtimeMs } : { file, request: null, error: 'not an ApplyRequest', mtimeMs };
-    } catch (e) {
-      return { file, request: null, error: (e as Error).message, mtimeMs };
-    }
+    const r = readSpoolFile(file);
+    return r.request ? { file, request: r.request, seq: r.seq } : { file, request: null, error: r.error, seq: r.seq };
   });
-  return items.sort((a, b) => a.mtimeMs - b.mtimeMs || a.file.localeCompare(b.file));
+  return items.sort((a, b) => a.seq - b.seq || a.file.localeCompare(b.file));
+}
+
+/**
+ * Move a spooled file that can never succeed (the server answered 4xx, or it is unreadable) to
+ * pending/rejected/<name> as { rejectedAt, status?, error, original }, so it no longer blocks sync.
+ */
+export function spoolReject(workspace: string, file: string, info: { status?: number; error: { code: string; message: string; details?: string[] } }, now: Date = new Date()): string {
+  const p = paths(workspace);
+  const dir = path.join(p.pending, 'rejected');
+  ensureDir(dir);
+  let original: unknown = null;
+  try { original = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { try { original = fs.readFileSync(file, 'utf8'); } catch { /* gone */ } }
+  const target = path.join(dir, path.basename(file));
+  writeJson(target, { rejectedAt: now.toISOString(), ...(info.status !== undefined ? { status: info.status } : {}), error: info.error, original });
+  spoolDelete(file);
+  return target;
 }
 
 export function spoolCount(workspace: string): number {
-  try {
-    return fs.readdirSync(paths(workspace).pending).filter((n) => n.endsWith('.json') && !n.startsWith('.')).length;
-  } catch {
-    return 0;
-  }
+  return spoolNames(paths(workspace).pending).length;
 }
 
 export function spoolDelete(file: string): void {

@@ -2,7 +2,7 @@
 
 ## Starting state
 
-The fixture [seed-state.json](seed-state.json) at revision 0: G1 root; P1 clarification, F1 intent brief under P1; P3 reusable criteria, S1 criteria persistence under P3; P4 applying feedback. All framed except C1 open. Bet B-SAT (outcome) and B-QUEST (output) are concurrently active. The flow session works on ticket FIXTURE-101 for D-FLOW; the manager links it in batch B below. Ticket IDs are fake; no real Linear mutations. The labeled JSON blocks below replay in order on the fixture (`test/examples.test.ts`).
+The fixture [seed-state.json](seed-state.json) at revision 0: G1 root; P1 clarification, F1 intent brief under P1; P3 reusable criteria, S1 criteria persistence under P3; P4 applying feedback. All framed except C1 open. Bet B-SAT (outcome) and B-QUEST (output) are concurrently active. The flow session works on ticket FIXTURE-101 for D-FLOW; no report below gives its URL or title, so the manager does not link it yet. Ticket IDs are fake; no real Linear mutations. The labeled JSON blocks below replay in order on the fixture (`test/examples.test.ts`).
 
 ## Incoming report E-21 — verified status
 
@@ -35,10 +35,13 @@ Dashboard immediately shows the observed Done state; no node changes stage. Mana
 - Enrich F1.context with the actual v1 prototype and internal checks; create artifact Entry E-24 and cite it in F1. Set F1 prototyped, not verified; checks did not establish human confirmation.
 - Do **not** create a duplicate “ask better questions” subproblem when P1 already contains that uncertainty. Keep S1/P3/P4 unchanged.
 - Preserve B-SAT and B-QUEST as independent bets. If the latter's hypothesis changes materially, update its planVersion and keep previous run snapshots; do not overwrite the outcome protocol.
-- Record D-FLOW's ticket link and adopted artifact and move it from exploring to `specified` (its acceptance is written), never `ready` without actual evidence for its acceptance criteria. Adopting E-24 is a material design change, so the reducer bumps B-SAT's planVersion. Surface missing participant as a blocker.
+- Record D-FLOW's adopted artifact and move it from exploring to `specified` (its acceptance is written), never `ready` without actual evidence for its acceptance criteria. Adopting E-24 is a material design change, so the reducer bumps B-SAT's planVersion. Surface missing participant as a blocker.
+- Take ticket refs only from a report's fields. E-21 and E-22 give FIXTURE-101's ID but no URL or title, so leave D-FLOW's tickets empty and ack E-22 `needs_followup`; never invent a URL or title.
 - Apply with source IDs E-22/E-23 and generated before/after changes; ack each report. E-21 is acked as `recorded`. No claim of customer evidence.
 
-Batch A records the artifact and enriches P1; the server returns the new artifact's entry ID (fixture `E-24`).
+Before Batch A the manager confirms that E-22's artifact file `fixtures/intent-brief-v1.md` exists in the workspace (a premise of this fictional fixture). If it cannot be confirmed, add no artifact entry, keep F1 framed and ack E-22 `needs_followup`.
+
+Batch A records the confirmed artifact and enriches P1; the server returns the new artifact's entry ID (fixture `E-24`).
 
 <!-- schema: ApplyBatch; as: tree-manager; ids: E-24 -->
 ```json
@@ -62,7 +65,7 @@ Batch A records the artifact and enriches P1; the server returns the new artifac
 }
 ```
 
-Batch B cites `E-24`, moves F1 to prototyped, and links the ticket and adopted artifact to D-FLOW without marking it ready.
+Batch B cites `E-24`, moves F1 to prototyped, and adopts the artifact in D-FLOW without marking it ready or linking the ticket.
 
 <!-- schema: ApplyBatch; as: tree-manager -->
 ```json
@@ -78,14 +81,14 @@ Batch B cites `E-24`, moves F1 to prototyped, and links the ticket and adopted a
       "candidateSolution":"Rant → selected questions → editable intent brief.","dependsOnIds":[],
       "criterion":"Given a real rant, participant confirms/corrects the brief and continues.",
       "verificationScope":"Initial pilot; refine criterion in a bet.","stage":"prototyped","evidenceIds":["E-24"]}},
-    {"type":"deliverable.put","reason":"Link FIXTURE-101 and adopt prototype v1; acceptance not yet evidenced.","sourceIds":["E-21","E-22","E-24"],
+    {"type":"deliverable.put","reason":"Adopt prototype v1; acceptance not yet evidenced. FIXTURE-101 stays unlinked until a report gives its URL and title.","sourceIds":["E-22","E-24"],
      "value":{"id":"D-FLOW","betId":"B-SAT",
       "spec":{"kind":"flow","steps":["Rant","Questions","Writing","Review","Eval","Improved writing"],
        "solutions":[{"nodeId":"F1","approach":"Explore a correctable intent brief."},{"nodeId":"F2","approach":"Expose draft and feedback-driven revision."},{"nodeId":"S1","approach":"Explore preserving accepted criteria; BEH/CAP undefined."}]},
       "acceptance":["Representative task can complete; draft and revision visible."],
-      "status":"specified","tickets":[{"id":"FIXTURE-101","url":"https://linear.app/fixture/issue/FIXTURE-101","title":"Make the intent-brief flow demoable","nodeIds":["F1","F2"]}],
+      "status":"specified","tickets":[],
       "selectedArtifactIds":["E-24"],"readyEvidenceIds":[]}},
-    {"type":"ack","reportId":"E-22","disposition":"applied","summary":"F1 prototyped on E-24; D-FLOW specified, not ready; blocker: no participant."}
+    {"type":"ack","reportId":"E-22","disposition":"needs_followup","summary":"Applied: F1 prototyped on E-24; D-FLOW specified, not ready; blocker: no participant. Missing: FIXTURE-101's URL and title, so the ticket is not linked."}
   ]
 }
 ```

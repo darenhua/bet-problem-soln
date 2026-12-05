@@ -1,0 +1,112 @@
+{
+  "expectedRevision": 1,
+  "requestId": "seed-writing-eval-G1-r1",
+  "commands": [
+    {
+      "type": "node.put",
+      "reason": "Seed outline: the root is the change the rant's first bullet asks for, rants becoming purposeful communication; the eval system is how, not what.",
+      "sourceIds": ["E-6b3cedbf"],
+      "value": {
+        "id": "G1",
+        "parentId": null,
+        "kind": "goal",
+        "title": "Rants become communication that says what I mean, for the reason I mean it",
+        "problem": "The user's thinking arrives as rants, spoken or in conversation. Turning it into structured, intentful, purposeful communication is hard, and generic writing help does not reflect how the user thinks or the mental models they communicate with.",
+        "rationale": "The rant's stated end: \"the end all be all\" is writing for a particular reason at a particular time, organized, and true to how the user thinks.",
+        "context": "Source: the handwritten note \"Writing Eval System\". Input is \"RANTS in voice + convo\". BEH and CAP are named but undefined; the note pairs them with \"Archivist and Librarian\", which is not a definition. \"Atlas's tree\" is the user's existing Semantic Atlas.",
+        "candidateSolution": "A writing eval system: help the user construct evals that capture how they think and how they communicate, and use them to shape the writing.",
+        "dependsOnIds": [],
+        "criterion": "Starting from the user's own rants, the user judges the resulting communication structured, intentful and purposeful, and true to how they think.",
+        "verificationScope": "The user's own rants and their own judgment; who else it serves is not stated.",
+        "stage": "framed",
+        "evidenceIds": []
+      }
+    },
+    {
+      "type": "node.put",
+      "reason": "Seed outline: the third bullet says to show first that good writing can come out the way the user wants; the rant names this as the first thing to prove.",
+      "sourceIds": ["E-6b3cedbf"],
+      "value": {
+        "id": "P1",
+        "parentId": "G1",
+        "kind": "subproblem",
+        "title": "Show that writing the user calls good can be produced the way they want",
+        "problem": "There is no demonstration yet that the system can reach the writing the user would have wanted. Without that, nothing else is worth building on.",
+        "rationale": "The rant puts this first: demo cases show good writing can be produced \"how I want it to\".",
+        "context": "Bullet quoted: \"CAP first: fancy [?] writing evals... Demo cases of good writing is capable of being produced how I want it to\". CAP is undefined; this node is framed on the bullet's other words, not on the term. \"fancy\" is an uncertain reading.",
+        "candidateSolution": "Writing evals built from demo cases of good writing; reach the right result by choosing among the right questions to ask (\"choosing action space of the right questions\").",
+        "dependsOnIds": [],
+        "criterion": "On demo cases the user picks, the user judges the produced writing good and the way they wanted it.",
+        "verificationScope": "A handful of the user's own demo cases; how many is not stated.",
+        "stage": "framed",
+        "evidenceIds": []
+      }
+    },
+    {
+      "type": "node.put",
+      "reason": "Seed outline: the rant describes one interaction, rant in, right questions, writing out; it is the observable path of the first demonstration.",
+      "sourceIds": ["E-6b3cedbf"],
+      "value": {
+        "id": "F1",
+        "parentId": "P1",
+        "kind": "flow",
+        "title": "A rant goes in, the user answers the right questions, and the writing they wanted comes out",
+        "problem": "The user hands over a spoken or conversational rant; the system must ask questions that lead to the writing the user intended rather than to plausible prose.",
+        "rationale": "The rant says good writing is reached \"by choosing action space of the right questions\".",
+        "context": "Actor: the user, who supplies the rant (\"voice + convo\") and answers the questions. Which questions are \"right\", and how they are chosen, is not stated.",
+        "candidateSolution": "Choose each question from an action space of candidate questions.",
+        "dependsOnIds": [],
+        "criterion": "Unknown beyond P1's: the user completes the interaction from a real rant and accepts the result as what they meant. How many questions are acceptable is not stated.",
+        "verificationScope": "End-to-end runs from the user's own rants, not the existence of screens.",
+        "stage": "open",
+        "evidenceIds": []
+      }
+    },
+    {
+      "type": "node.put",
+      "reason": "Seed outline: the second bullet asks for a record of what trial and error teaches, kept current against why each piece of writing exists.",
+      "sourceIds": ["E-6b3cedbf"],
+      "value": {
+        "id": "P2",
+        "parentId": "G1",
+        "kind": "subproblem",
+        "title": "Keep what trial and error teaches about the user's writing current with why it exists",
+        "problem": "What the user wants from writing depends on the reason for that piece of writing at that time. What was learned from earlier attempts goes stale or misapplies unless it is kept up to date and can be looked up.",
+        "rationale": "The rant: it must be re-evaluated against \"why it exists\" because the user wants writing \"at a time for a reason\".",
+        "context": "Bullet quoted: \"BEH and CAP: Archivist and Librarian. Trial and error informs BEH: Agent maintained and queryable and constantly loop re-evaluated on according to Atlas's tree part of why it exists\". BEH is undefined; this node does not say it is BEH. \"Atlas's tree\" is the user's Semantic Atlas. \"wants\" is an uncertain reading.",
+        "candidateSolution": "An agent-maintained, queryable record informed by trial and error, re-evaluated in a constant loop against the reason the writing exists, as recorded in the Atlas tree.",
+        "dependsOnIds": [],
+        "criterion": "Unknown: the rant does not say how the user would tell that this record is current or useful.",
+        "verificationScope": "Not yet defined.",
+        "stage": "open",
+        "evidenceIds": []
+      }
+    },
+    {
+      "type": "node.put",
+      "reason": "Seed outline: the fourth bullet asks that the user's review choices become new evals that make the writing better.",
+      "sourceIds": ["E-6b3cedbf"],
+      "value": {
+        "id": "P3",
+        "parentId": "G1",
+        "kind": "subproblem",
+        "title": "Make the user's reviews improve the writing over time",
+        "problem": "The choices the user makes when reviewing writing are lost after each draft, so the writing does not get better from them.",
+        "rationale": "The rant: \"Picking the action space on review makes new evals\", with writing quality as the thing improved.",
+        "context": "Bullet quoted: \"Review: Picking the action space on review makes new evals → RL on eval, RL on the writing quality!!!\". How review choices relate to the demo cases of P1 is not stated.",
+        "candidateSolution": "Turn the user's review choices into new evals, then apply RL on the evals and on writing quality.",
+        "dependsOnIds": [],
+        "criterion": "Unknown: the rant does not say how improvement would be measured or against what baseline.",
+        "verificationScope": "Not yet defined.",
+        "stage": "open",
+        "evidenceIds": []
+      }
+    },
+    {
+      "type": "ack",
+      "reportId": "E-6b3cedbf",
+      "disposition": "applied",
+      "summary": "Seed rant committed as a five-node outline under G1: P1 with flow F1, P2 and P3."
+    }
+  ]
+}

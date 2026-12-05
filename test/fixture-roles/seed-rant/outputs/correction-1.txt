@@ -1,0 +1,7 @@
+User correction on seed v1 (verbatim, relayed by the coordinator):
+
+1. Root: it's close, but it still describes a conversion step. Make G1 the human value I get, in my words: roughly "Communicate what I actually think, faithfully, without the effort of organizing it myself". Keep "Writing Eval System" as the candidate solution. Keep the criterion as my own judgment on a real RANT.
+2. P1 reads as a demo ("Show good writing can be produced"), not a problem. Rewrite it as the obstacle: my raw rants leave out intent, and a draft only sounds right if the right questions recover that intent. F1 (choosing questions from an action space) stays under it. S1 (evals from demo cases of good writing) stays under it too.
+3. Stop turning BEH into architecture. P2 currently says "trial and error informs BEH", and S2 is an agent looping over Atlas's tree. That reads my undefined terms as a design. Reframe P2 as the problem of staying aligned with why I'm writing at the time, which changes as I go. Put BEH, trial and error, and Atlas's tree in its context as quotes. Replace S2 with one open component, mechanism unknown, or drop it.
+4. S3, "RL on eval / RL on writing quality", is a solution, not a system I've defined. Move RL into P3's candidateSolution, and make P3's single child the flow F2: review picks from the action space and yields new evals. Keep P3 depending on S1.
+5. Keep everything else: unknowns preserved, every stage open or framed, no evidence. Keep the questions to at most three. Drop question 3 if v2 makes F1/F2 share "action space" as context.

@@ -24,7 +24,13 @@ export type StartOptions = {
   log?: (line: string) => void;
   fsOps?: FsOps;            // test seam for persistence failures
 };
-export type RunningServer = { port: number; workspace: string; close: () => Promise<void> };
+export type RunningServer = {
+  port: number;
+  workspace: string;
+  instance: string;          // GET /state's `instance`, fixed for this server's lifetime
+  close: () => Promise<void>;
+  releaseSync: () => void;   // last-resort synchronous cleanup: server.json and this server's own lock
+};
 
 const HTTP_STATUS: Record<OrgError['code'], number> = { invalid: 400, forbidden: 403, not_found: 404, stale: 409, conflict: 409 };
 
@@ -59,21 +65,36 @@ function sendError(res: http.ServerResponse, status: number, code: string, messa
   sendJson(res, status, { error: { code, message, details } });
 }
 
-function readBody(req: http.IncomingMessage): Promise<string> {
+/**
+ * Read a request body up to MAX_BODY bytes. Past the limit it keeps reading and discarding (the server is
+ * localhost-only), so the caller can answer 413 once the body has ended: destroying the socket with unread
+ * request bytes resets the connection, the client never sees the 413, and would spool the report.
+ */
+function readBody(req: http.IncomingMessage): Promise<{ text: string } | { tooLarge: true }> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
+    let over = false;
+    let settled = false;
     req.on('data', (c: Buffer) => {
       size += c.length;
       if (size > MAX_BODY) {
-        reject(new ShellError('too_large', `request body exceeds ${MAX_BODY} bytes`));
-        req.destroy();
+        over = true;
+        chunks.length = 0;
         return;
       }
       chunks.push(c);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      resolve(over ? { tooLarge: true } : { text: Buffer.concat(chunks).toString('utf8') });
+    });
+    req.on('error', (e) => {
+      if (settled) return;
+      settled = true;
+      reject(e);
+    });
   });
 }
 
@@ -118,6 +139,9 @@ export async function startServer(opts: StartOptions): Promise<RunningServer> {
 
   initWorkspace(workspace);
   const release = acquireLock(workspace);
+  // Fixed for this server's lifetime. GET /state 304s only for a client that names it, so a browser kept
+  // open across a restart (or `org recover`, or another workspace on the same port) always gets fresh data.
+  const instance = randomBytes(8).toString('hex');
   let doc: WorkspaceDoc;
   try {
     doc = loadDoc(workspace);
@@ -136,11 +160,16 @@ export async function startServer(opts: StartOptions): Promise<RunningServer> {
 
   const handleApply = async (req: http.IncomingMessage, res: http.ServerResponse) => {
     let body: unknown;
+    let read: Awaited<ReturnType<typeof readBody>>;
     try {
-      const text = await readBody(req);
-      body = JSON.parse(text);
+      read = await readBody(req);
     } catch (e) {
-      if (e instanceof ShellError) return sendError(res, 413, 'invalid', e.message);
+      return sendError(res, 400, 'invalid', `could not read the request body: ${(e as Error).message}`);
+    }
+    if ('tooLarge' in read) return sendError(res, 413, 'too_large', `request body exceeds ${MAX_BODY} bytes`);
+    try {
+      body = JSON.parse(read.text);
+    } catch (e) {
       return sendError(res, 400, 'invalid', `request body is not JSON: ${(e as Error).message}`);
     }
     const parsed = ApplyRequest.safeParse(body);
@@ -174,11 +203,12 @@ export async function startServer(opts: StartOptions): Promise<RunningServer> {
     const spoolNow = spoolCount(workspace);
     const spoolSeen = url.searchParams.get('spool');
     const spoolSame = spoolSeen === null || Number(spoolSeen) === spoolNow;
-    if (since !== null && /^\d+$/.test(since) && Number(since) === doc.state.revision && spoolSame) {
+    const sameInstance = url.searchParams.get('instance') === instance;
+    if (sameInstance && since !== null && /^\d+$/.test(since) && Number(since) === doc.state.revision && spoolSame) {
       res.writeHead(304, { 'cache-control': 'no-store' });
       return res.end();
     }
-    sendJson(res, 200, { state: doc.state, spool: spoolNow, workspace });
+    sendJson(res, 200, { state: doc.state, spool: spoolNow, workspace, instance });
   };
 
   const handleStatic = (rawPath: string, method: string, res: http.ServerResponse) => {
@@ -266,7 +296,11 @@ export async function startServer(opts: StartOptions): Promise<RunningServer> {
     })();
     return closing;
   };
-  return { port, workspace, close };
+  const releaseSync = () => {
+    removeServerInfo(workspace);
+    release();
+  };
+  return { port, workspace, instance, close, releaseSync };
 }
 
 /** Foreground entry used by `org serve` and `tsx src/shell/server.ts`. Exits on SIGINT/SIGTERM after cleanup. */
@@ -280,12 +314,8 @@ export async function serveForeground(opts: { workspace: string; port?: number; 
   process.once('SIGINT', () => stop('SIGINT'));
   process.once('SIGTERM', () => stop('SIGTERM'));
   process.once('exit', () => {
-    // Last-resort synchronous cleanup if the process exits another way.
-    removeServerInfo(running.workspace);
-    try {
-      const lock = paths(running.workspace).lock;
-      if (fs.readFileSync(lock, 'utf8').trim() === String(process.pid)) fs.unlinkSync(lock);
-    } catch { /* ignore */ }
+    // Last-resort synchronous cleanup if the process exits another way (removes only our own lock).
+    try { running.releaseSync(); } catch { /* ignore */ }
   });
   return running;
 }
