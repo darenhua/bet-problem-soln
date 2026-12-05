@@ -60,4 +60,4 @@ Contents:
 - `examples/*.md`: ten worked examples plus index, with realistic but fictional writing-agent data, corrections, evidence and handoff.
 - `examples/seed-state.json`: illustrative starting tree and three concurrent bets, with no claimed results or ticket mutations.
 
-The pack is a specification and skill starter kit, not implemented software. Test it in the user's installed environment before relying on mod and Linear integration. Never copy the fictional result examples into actual workspace history.
+The pack began as a specification and skill starter kit; the organizer is now implemented here (see "Run it" above). The live mod path and live Linear transitions still need the user's sessions (docs/COVERAGE.md, "Blocked on the user"). Never copy the fictional result examples into actual workspace history.

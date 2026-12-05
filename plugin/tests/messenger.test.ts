@@ -396,6 +396,7 @@ test('/org-report asks for a factual report through the command context', async 
 
 test('pure helpers', () => {
   expect(parseAttachArgs('bet-manager B1 --workspace "/a b"')).toEqual({ ok: true, role: 'bet-manager', betId: 'B1', deliverableId: undefined, workspace: '/a b', org: undefined, force: false })
+  expect(parseAttachArgs("reviewer B1 --workspace '/w/ws one'")).toMatchObject({ ok: true, role: 'reviewer', betId: 'B1', workspace: '/w/ws one' })
   expect(parseAttachArgs('boss').ok).toBe(false)
   expect(parseAttachArgs('').ok).toBe(false)
   expect(isOrgSubmitCommand('/repo/bin/org submit - --session S1')).toBe(true)

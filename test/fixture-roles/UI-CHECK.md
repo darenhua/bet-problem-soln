@@ -24,3 +24,5 @@ Not exercised:
 
 
 Empty workspace (7.8), checked separately (gaps/gap-empty-ui.md): **pass**. The page shows 0 nodes, bets or links, no console errors, and "No tree yet …" with one working copy button for the seed prompt, which carries the real absolute path. The 4 buttons all do something.
+
+Rerun at HEAD 342e1de, after the prompt and orgBin changes: **pass**. Copied prompts name `bin/org` by absolute path and carry `/org-attach … --workspace <ws>` for a workspace outside the repo. The error indicator showed 1.0 s after the server stopped. A restart on another workspace reloaded in 0.5 s. Console errors appeared only while the server was stopped, with no favicon 404.

@@ -4,7 +4,7 @@ description: Evaluate an outcome or output bet, recommend tree advancement and p
 ---
 
 ## Evaluate
-Judge the original hypothesis against frozen criteria and actual evidence; report supported, rejected or inconclusive with limitations, and cite persisted observations, runs or results for any supported or rejected verdict. Distinguish a successful artifact check from a human outcome and a stated intention from behavior.
+Judge the original hypothesis against frozen criteria and actual evidence; report supported, rejected or inconclusive with limitations, and cite this bet's own persisted observations, runs, results or (for an output bet) artifacts and artifact reviews for any supported or rejected verdict; another bet's evidence or a review report never decides it. Distinguish a successful artifact check from a human outcome and a stated intention from behavior.
 
 ## Update
 The Review schema has no field for tree changes, so put recommended node context and stage changes, with exact evidence IDs, in the review's `limitations` after the label "Recommended tree changes:"; record new or contradicted assumptions. Preserve other bets and do not mark a parent verified merely because its child advanced.
