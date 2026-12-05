@@ -16,3 +16,20 @@ Raw capture: `fixtures/linear/get_issue-DRE-6.json`.
 
 Notes for the build: get_issue's JSON has `id` = identifier and `uuid` separately; stateHistory entries carry
 `startedAt`/`endedAt` but no `updatedAt`. Delivery means queued, not read (types: SessionSendResult).
+
+## Live run of the real mod (2026-12-05, after the build)
+
+`claude -p --plugin-dir plugin` in a scratch copy of the sat-bets fixture (port 4465), with this interactive session
+bound as tree manager through `bin/org attach … --session <id>`:
+1. `/org-attach execution B-SAT D-FLOW --workspace <ws> --org <repo>/bin/org` printed
+   "session ebe85036-… attached as execution (bet B-SAT, deliverable D-FLOW)", and `bin/org binding` showed the stored
+   binding.
+2. `/org-sync` in the same session (`--resume`) printed "spool: 0 replayed, 0 remaining; 0 linked ticket(s) checked;
+   1 report(s) pending". The interactive session then received, framed `from-plugin="organizer-messenger"`:
+   "Organizer report E-14783bfd persisted (bet B-CRIT, deliverable -, kind plan_patch). Read pending reports and
+   reconcile using your skills."
+
+This proves live: the mod loading, `/org-attach` → `org attach`, `$.process.run` of the CLI (`sync`, `read`,
+`pending`, `binding`), and the pending wake to another session with the CONTRACTS text. It does not prove the wake after a
+Bash `org submit`: Bash in headless sessions fails on this machine (seccomp). It also does not prove the hook on a
+status-changing `save_issue` (U1).
