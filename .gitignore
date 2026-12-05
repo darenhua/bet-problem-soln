@@ -4,3 +4,4 @@ dist/
 .fixture-workspaces/
 *.log
 plugin/.claude-plugin/types/
+.organizer-archive/

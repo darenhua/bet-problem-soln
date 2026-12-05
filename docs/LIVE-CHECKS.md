@@ -40,16 +40,11 @@ U2 depends on that rerun here.
 
 ## Real sessions (phase 08)
 
-The real workspace (this folder) holds the corrected seed tree and outcome bet B-CAP at revision 5. The server runs
-with `bin/org serve` (started in the background on 2026-12-05; it does not survive a reboot, so run `bin/org serve` again then); the page is http://127.0.0.1:4317. Two persistent sessions are open in herdr panes beside the build session (session `org`, workspace
-`org-prototype`), both started with `claude --plugin-dir plugin`. Each waits at Claude Code's folder-trust prompt, which only
-you may answer. No real binding exists until you do. In each pane, type the `/org-attach` command as its own message
-(a pasted prompt cannot run a slash command, so the prompt's first line names it as your step), then paste the prompt:
+Phase 08 was proven live on 2026-12-05: a tree manager and a bet manager for B-CAP were bound in the real workspace.
+Then the workspace was reset to empty at the user's request (the old `.organizer/` and the bet manager's `explore/`
+are in `.organizer-archive/2026-12-05-before-reset/`; the seed rant is in `rants/01-writing-eval-system.md`).
 
-- **Tree manager pane:** done on 2026-12-05 after you allowed the trust answer. The session is bound as tree manager
-  (`.organizer/bindings.json`) and reported 0 pending reports at revision 5.
-- **Bet manager pane:** bound to B-CAP on 2026-12-05 after you accepted its trust prompt. It is asking you B-CAP's
-  open protocol questions (rant, participant, baseline, what counts as correct).
-
-The page has the same prompts behind its copy buttons. Phase 09 starts when you answer B-CAP's open questions
-(which rant, who the participant is, the baseline and what counts as correct enough) in the bet-manager session.
+herdr workspace `organizer` holds four blank `claude --plugin-dir plugin` sessions, named `org-tree-manager`,
+`org-bet-manager`, `org-execution` and `org-reviewer`. None is attached. In each, type `/org-attach <role> …` as its
+own first message, then paste that role's start prompt from the page (http://127.0.0.1:4317) or `bin/org prompt`.
+The server runs in the background; after a reboot, run `bin/org serve` again.
