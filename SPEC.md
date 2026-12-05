@@ -2,6 +2,8 @@
 
 **Build objective:** a local, Claude Code-native organizer that turns imagination into a living master problem tree, runs concurrent output and outcome bets, records evidence from real people, and compounds that knowledge across iterations. Use the organizer to build and test the writing agent at the Saturday hackathon. This specification supersedes v2, including its SQLite/API/CLI assumptions. The writing agent's internals (BEH, CAP, Jev, evaluation implementation) are not being specified.
 
+> **Updated 2026-12-05.** Where this file and `docs/CONTRACTS.md` differ, CONTRACTS.md wins, in particular its section "Linear model and the four flows": a bet is a Linear initiative with a results sheet (a Claude artifact URL), each deliverable is a Linear project with a one-liner title, and deliverable status is `exploring | implementing | ready` (`specified` below now reads as `implementing`).
+
 **Operator experience:** one browser page, a handful of manually started Claude Code sessions, the Linear MCP already connected in Claude Code (DREAM workspace), one messenger mod, JSON files. No new conversational UI or agent runtime. The hard part is good organization skills and faithful evidence, not infrastructure.
 
 ## 1. Decisions and scope

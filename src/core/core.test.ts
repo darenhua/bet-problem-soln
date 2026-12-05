@@ -274,11 +274,12 @@ describe('bets', () => {
   it('planVersion bumps once per batch only for material design change', () => {
     const sat = SEED.bets.find(b => b.id === 'B-SAT')!;
     const flow = SEED.deliverables.find(d => d.id === 'D-FLOW')!;
-    const s1 = run(SEED, TM, [{ type: 'bet.put', value: { ...sat, nextAction: 'recruit', phase: 'execute', resultsSheetUrl: 'https://claude.ai/artifact/fixture-sheet' }, reason: 'bookkeeping', sourceIds: [] }]).state;
+    const titled = run(SEED, TM, SEED.deliverables.filter(d => d.betId === 'B-SAT').map(d => ({ type: 'deliverable.put' as const, value: { ...d, title: `${d.id} one-liner` }, reason: 'one-liners', sourceIds: [] }))).state;
+    const s1 = run(titled, TM, [{ type: 'bet.put', value: { ...sat, nextAction: 'recruit', phase: 'execute', resultsSheetUrl: 'https://claude.ai/artifact/fixture-sheet' }, reason: 'bookkeeping', sourceIds: [] }]).state;
     expect(s1.bets.find(b => b.id === 'B-SAT')!.planVersion).toBe(1);
     const s2 = run(s1, TM, [
       { type: 'bet.put', value: { ...s1.bets.find(b => b.id === 'B-SAT')!, hypothesis: 'sharper' }, reason: 'design', sourceIds: [] },
-      { type: 'deliverable.put', value: { ...flow, spec: { ...flow.spec, steps: ['Rant', 'Draft'] } as Deliverable['spec'] }, reason: 'design', sourceIds: [] },
+      { type: 'deliverable.put', value: { ...s1.deliverables.find(d => d.id === 'D-FLOW')!, spec: { ...flow.spec, steps: ['Rant', 'Draft'] } as Deliverable['spec'] }, reason: 'design', sourceIds: [] },
     ]).state;
     expect(s2.bets.find(b => b.id === 'B-SAT')!.planVersion).toBe(2);
     const s3 = run(s2, TM, [{ type: 'deliverable.put', value: { ...s2.deliverables.find(d => d.id === 'D-FLOW')!, tickets: [{ id: 'DRE-1', url: 'https://linear.app/x/DRE-1', title: 't', nodeIds: ['F1'] }] }, reason: 'ticket linked', sourceIds: [] }]).state;
@@ -303,6 +304,16 @@ describe('bets', () => {
     // Old data: 'specified' reads as implementing, and the new fields default.
     const old = State.parse({ ...JSON.parse(JSON.stringify(SEED)), deliverables: SEED.deliverables.map(d => { const { title, linearProject, ...rest } = d; return d.id === 'D-FLOW' ? { ...rest, status: 'specified' } : rest; }) });
     expect(old.deliverables.find(d => d.id === 'D-FLOW')).toMatchObject({ status: 'implementing', title: '', linearProject: null });
+  });
+
+  it('a bet leaves explore only when every deliverable has its one-liner title', () => {
+    const sat = SEED.bets.find(b => b.id === 'B-SAT')!;
+    const rows = SEED.deliverables.filter(d => d.betId === 'B-SAT');
+    const sheet = { ...sat, phase: 'execute' as const, resultsSheetUrl: 'https://claude.ai/artifact/x' };
+    const blank = run(SEED, TM, rows.map((d, i) => ({ type: 'deliverable.put' as const, value: { ...d, title: i === 0 ? '' : d.title || `row ${i}` }, reason: 'x', sourceIds: [] })));
+    expect(expectOrg(() => run(blank.state, TM, [{ type: 'bet.put', value: sheet, reason: 'x', sourceIds: [] }]), 'invalid').message).toMatch(/one-liner title.*missing: /);
+    const titled = run(SEED, TM, rows.map((d, i) => ({ type: 'deliverable.put' as const, value: { ...d, title: d.title || `row ${i}` }, reason: 'x', sourceIds: [] }))).state;
+    expect(run(titled, TM, [{ type: 'bet.put', value: sheet, reason: 'go', sourceIds: [] }]).state.bets.find(b => b.id === 'B-SAT')!.phase).toBe('execute');
   });
 
   it('a client-supplied planVersion is ignored', () => {

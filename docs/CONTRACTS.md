@@ -205,7 +205,8 @@ a timestamp it drops it only if the newest `ticket_state` report for that ticket
   project holding its `tickets`. Status is `exploring | implementing | ready`; old data's `specified` reads as `implementing`.
 - **Transitions the reducer refuses** (at `apply`, and at `submit` for a `bet_proposal` / `plan_patch` that could never be
   committed): a deliverable leaving `exploring` without its `linearProject`, at least one ticket and a non-empty `title`; an
-  outcome bet moving from `explore` to `execute` or `review` without `resultsSheetUrl`. A new bet starts in `explore`, and a
+  outcome bet moving from `explore` to `execute` or `review` without `resultsSheetUrl`; any bet leaving `explore` while one
+  of its deliverables has no one-liner `title`. A new bet starts in `explore`, and a
   bet may be proposed with one-liners only (titles, empty spec fields, empty protocol).
 - **Carrier.** The bet manager reports every Linear id/URL and the results sheet in a `plan_patch` (`patch` for the bet's
   fields, `deliverables[]` for each row); the tree manager applies it with `bet.put` / `deliverable.put`.

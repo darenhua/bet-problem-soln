@@ -25,6 +25,15 @@ U1, U2, U3, U6 and U7 run automatically: `LIVE_TICKET=<approved ticket> sh scrip
 | U6 | `/org-sync` observes a change made outside the mod session (6.7) | LIVE (2026-12-05, `LIVE_TICKET=DRE-6 sh scripts/live-checks.sh`, exit 0; docs/LIVE-CHECKS.md): a separate headless session without the mod moved DRE-6 to Done; `/org-sync` in the execution session reported "1 linked ticket(s) checked" and recorded `ticket_state` In Progress → Done with Linear's state ids; the manager's transcript holds the wake; the page showed Done. |
 | U7 | A no-op save (setting the state a ticket already has) adds no `stateHistory` entry, so the no-op guard holds live (6.4) | LIVE (2026-12-05, `LIVE_TICKET=DRE-6 sh scripts/live-checks.sh`, exit 0; docs/LIVE-CHECKS.md): the execution session's transcript shows the second `save_issue` call ran; no report was added; the `stateHistory` length from raw `get_issue` results was unchanged (10 → 10). |
 
+## The four flows (2026-12-05)
+
+| Flow | Tests | Live |
+|---|---|---|
+| 1. Tree alignment: rants to a tree, how far along each branch is | `test/tree-flow.test.ts`, `test/user-turns.test.ts`, `src/core/progress.ts` via the tree tests | the page renders the stage ladder (checked in Chrome) |
+| 2. Construct the bet: one-liner bet and rows from the tree; explore reads prototypes and the user's Claude chat intent | `test/bet-shaping.test.ts`, `test/bet-prompts.test.ts`, `test/bet-skills.test.ts`, `test/bet-ui.test.tsx` | not run with real sessions after the reset |
+| 3. Linear and the tracker: initiative, explore project, results sheet, a project per deliverable, tickets nested, status from Linear | `test/flow3-linear.test.ts`, `src/core/tracker.test.ts`, `src/ui/tracker.test.tsx`, core "Linear contract" and "one-liner title" tests, plugin tests | ticket status (U1, U3, U6, U7) and the tracker in Chrome; creating an initiative or project live is not yet done |
+| 4. Review: results and execution context update the tree, verdict moves stages, the handoff leads to a new bet | `test/review-loop.test.ts` | not run with real sessions |
+
 ## §10.1 Required tests
 
 ### 1. Tree validity

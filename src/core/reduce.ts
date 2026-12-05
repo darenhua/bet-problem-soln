@@ -393,6 +393,8 @@ function rowProblems(ix: Index, betId: ID, rows: Deliverable[]): string[] {
     const old = owner === betId ? ix.deliverables.get(d.id) : undefined;
     if (d.status !== 'exploring' && old?.status !== d.status && (!d.linearProject || d.tickets.length === 0))
       out.push(`deliverable ${d.id}: exploring ends when its Linear project is specified and its tickets are made (linearProject and at least one ticket)`);
+    if (d.status !== 'exploring' && old?.status !== d.status && !d.title.trim())
+      out.push(`deliverable ${d.id}: give it its one-liner title before it leaves exploring`);
   }
   return out;
 }
@@ -410,6 +412,8 @@ function checkBetDesign(ix: Index, bet: Bet, rows: Deliverable[], oldPhase: Bet[
   } else if (!rows.some(d => d.spec.kind === 'artifact')) out.push(`an output bet needs an artifact deliverable (a one-liner title is enough)`);
   if (bet.kind === 'outcome' && (bet.phase === 'execute' || bet.phase === 'review') && (oldPhase ?? 'explore') === 'explore' && !bet.resultsSheetUrl)
     out.push(`an outcome bet moves from explore to ${bet.phase} only with its results sheet (resultsSheetUrl, a Claude artifact URL)`);
+  if ((bet.phase === 'execute' || bet.phase === 'review') && (oldPhase ?? 'explore') === 'explore')
+    for (const d of rows) if (!d.title.trim()) out.push(`deliverable ${d.id} needs its one-liner title before the bet leaves explore`);
   if (out.length) invalid(`${what} for bet ${bet.id} could not be committed: ${out.join('; ')}`, out);
 }
 
@@ -683,7 +687,12 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
   for (const betId of editedBets) {
     const old = before.bets.get(betId);
     const cur = next.bets.find(b => b.id === betId);
-    if (!old || !cur) continue;
+    if (!cur) continue;
+    if ((cur.phase === 'execute' || cur.phase === 'review') && (old?.phase ?? 'explore') === 'explore') {
+      const untitled = next.deliverables.filter(d => d.betId === betId && !d.title.trim()).map(d => d.id);
+      if (untitled.length) invalid(`bet ${betId} leaves explore only when every deliverable has its one-liner title (missing: ${untitled.join(', ')})`);
+    }
+    if (!old) continue;
     const betMaterial = BET_MATERIAL.some(k => !equal((old as Record<string, unknown>)[k], (cur as Record<string, unknown>)[k]));
     const rowsMaterial = !equal(finalDeliverables(betId, state), finalDeliverables(betId, next));
     if (!betMaterial && !rowsMaterial) continue;
