@@ -664,7 +664,8 @@ test('creates of a project, an initiative and a ticket in a project are reported
   out = JSON.stringify({ id: 'P-DRE-2', url: PROJ.url, name: PROJ.name })
   await $.tool.call({ tool: 'mcp__claude_ai_Linear__save_project', name: PROJ.name, addTeams: ['DRE'], addInitiatives: ['B1 · intent'] })
   out = JSON.stringify({ id: 'init-uuid', url: 'https://linear.app/daren-dream/initiative/b1-intent', name: 'B1 · intent' })
-  await $.tool.call({ tool: 'mcp__claude_ai_Linear__save_initiative', name: 'B1 · intent' })
+  // `as never`: generated MCP types list only the tools connected when the mod last loaded, which may predate initiatives.
+  await $.tool.call({ tool: 'mcp__claude_ai_Linear__save_initiative', name: 'B1 · intent' } as never)
   out = SAVE_CREATE_TEXT
   await $.tool.call({ tool: SAVE, team: 'DRE', title: 'Write the outreach note', project: 'P-DRE-2' })
   out = JSON.stringify({ id: 'P-DRE-2', url: PROJ.url, name: 'renamed' })

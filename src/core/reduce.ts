@@ -378,6 +378,57 @@ function findDuplicate(state: State, payload: Report, dedupeKey: string | undefi
   return null;
 }
 
+/**
+ * Self-contained checks on a bet_proposal / plan_patch, so the bet manager learns at submit time that a report can
+ * never be committed (the tree manager's bet.put / deliverable.put would refuse it). They read only the report, the
+ * committed nodes and the committed bet/rows it names: a row of another still-pending proposal (a concurrent bet)
+ * stays legal. One-liners are enough: empty spec fields, acceptance and protocol are never demanded here.
+ */
+function rowProblems(ix: Index, betId: ID, rows: Deliverable[]): string[] {
+  const out: string[] = [];
+  for (const d of rows) {
+    if (d.betId !== betId) out.push(`deliverable ${d.id} belongs to ${d.betId}, not ${betId}`);
+    const owner = ix.deliverables.get(d.id)?.betId;
+    if (owner && owner !== betId) out.push(`deliverable id ${d.id} already belongs to bet ${owner}; choose a new id`);
+    const old = owner === betId ? ix.deliverables.get(d.id) : undefined;
+    if (d.status !== 'exploring' && old?.status !== d.status && (!d.linearProject || d.tickets.length === 0))
+      out.push(`deliverable ${d.id}: exploring ends when its Linear project is specified and its tickets are made (linearProject and at least one ticket)`);
+  }
+  return out;
+}
+function checkBetDesign(ix: Index, bet: Bet, rows: Deliverable[], oldPhase: Bet['phase'] | undefined, what: string): void {
+  const out = rowProblems(ix, bet.id, rows);
+  const root = ix.nodes.get(bet.rootId);
+  if (!root) out.push(`root ${bet.rootId} does not exist`);
+  else if (root.parentId !== null) out.push(`rootId ${bet.rootId} is not a root node`);
+  for (const id of [bet.targetNodeId, ...bet.scopeNodeIds]) {
+    if (!ix.nodes.has(id)) out.push(`node ${id} does not exist`);
+    else if (root && rootOf(ix.nodes, id) !== bet.rootId) out.push(`node ${id} is not under root ${bet.rootId}`);
+  }
+  if (bet.kind === 'outcome') {
+    for (const k of ['person', 'communication', 'flow', 'cta'] as const) if (!rows.some(d => d.spec.kind === k)) out.push(`an outcome bet needs a ${k} deliverable (a one-liner title is enough)`);
+  } else if (!rows.some(d => d.spec.kind === 'artifact')) out.push(`an output bet needs an artifact deliverable (a one-liner title is enough)`);
+  if (bet.kind === 'outcome' && (bet.phase === 'execute' || bet.phase === 'review') && (oldPhase ?? 'explore') === 'explore' && !bet.resultsSheetUrl)
+    out.push(`an outcome bet moves from explore to ${bet.phase} only with its results sheet (resultsSheetUrl, a Claude artifact URL)`);
+  if (out.length) invalid(`${what} for bet ${bet.id} could not be committed: ${out.join('; ')}`, out);
+}
+
+function checkProposal(ix: Index, proposal: Extract<Report, { kind: 'bet_proposal' }>): void {
+  const old = ix.bets.get(proposal.bet.id);
+  if (!old && (proposal.bet.phase !== 'explore' || proposal.bet.review !== null))
+    invalid(`bet_proposal for bet ${proposal.bet.id}: a new bet starts in phase explore with no review (the tree manager moves it on)`);
+  checkBetDesign(ix, proposal.bet, proposal.deliverables, old?.phase, 'bet_proposal');
+}
+
+function checkPlanPatch(ix: Index, betId: ID, p: Extract<Report, { kind: 'plan_patch' }>): void {
+  const bet = ix.bets.get(betId)!;
+  if (p.basePlanVersion > bet.planVersion) invalid(`plan_patch basePlanVersion ${p.basePlanVersion} is ahead of bet ${betId}'s planVersion ${bet.planVersion}; read the state and patch the current plan`);
+  const merged = { ...bet, ...p.patch } as Bet;
+  // The bet's design after the upsert: rows not named stay as they are (CONTRACTS.md plan_patch).
+  const kept = [...ix.deliverables.values()].filter(d => d.betId === betId && !p.deliverables.some(x => x.id === d.id));
+  checkBetDesign(ix, merged, [...kept, ...p.deliverables], bet.phase, 'plan_patch');
+}
+
 /** Role-aware scope check for incoming reports (§3: provisional bet IDs from the proposer are allowed). */
 function checkSubmitScope(ix: Index, actor: Binding, scope: Scope, payload: Report): void {
   const allowedRoles = REPORT_ROLES[payload.kind];
@@ -410,8 +461,13 @@ function checkSubmitScope(ix: Index, actor: Binding, scope: Scope, payload: Repo
   }
   // results and review too: a reviewer attached without a bet id would otherwise file them under no bet at all.
   if (payload.kind === 'plan_patch' || payload.kind === 'run_request' || payload.kind === 'results' || payload.kind === 'review') {
+    const proposed = scope.betId && !ix.bets.has(scope.betId)
+      && [...ix.entries.values()].some(e => e.data.kind === 'report' && e.data.payload.kind === 'bet_proposal' && e.data.payload.bet.id === scope.betId);
+    if (proposed) invalid(`bet ${scope.betId} is still a pending bet_proposal, not committed: submit a revised bet_proposal with the same bet id (or wait for the tree manager to commit it)`);
     if (!scope.betId || !ix.bets.has(scope.betId)) invalid(`a ${payload.kind} must be scoped to an existing bet`);
   }
+  if (proposal) checkProposal(ix, proposal);
+  if (payload.kind === 'plan_patch') checkPlanPatch(ix, scope.betId!, payload);
   const boundBet = actor.role === 'tree-manager' ? scope.betId : actor.betId ?? scope.betId;
   const checkRun = (runId: ID) => {
     const run = ix.entries.get(runId);
