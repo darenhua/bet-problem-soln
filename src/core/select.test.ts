@@ -420,7 +420,7 @@ describe('renderStartPrompt', () => {
     const p = renderStartPrompt({ ...s, nodes: [], bets: [], deliverables: [] }, { role: 'tree-manager', workspacePath: WS });
     expect(p).toContain(`Workspace: ${WS}`);
     expect(p).toContain('(seed)');
-    expect(p).toMatch(/\/org-attach tree-manager --workspace \S+\n/);
+    expect(p).toMatch(/the user types \/org-attach tree-manager --workspace \S+ as its own message/);
     expect(p).toContain(`cd ${WS} && bin/org read`); // no orgBin (an older server): the repo-relative fallback
     expect(p).toContain(`${WS}/.organizer/workspace.json`);
     for (const k of ROLE_SKILLS['tree-manager']) expect(p).toContain(k);
@@ -441,7 +441,7 @@ describe('renderStartPrompt', () => {
   it('tree-manager correction names the node', () => {
     const p = renderStartPrompt(s, { role: 'tree-manager', purpose: 'correction', workspacePath: WS, nodeId: 'F1' });
     expect(p).toContain('node F1 "Turn rant into a usable intent brief"');
-    expect(p).toMatch(/\/org-attach tree-manager --workspace \S+\n/);
+    expect(p).toMatch(/the user types \/org-attach tree-manager --workspace \S+ as its own message/);
     expect(p).toContain('bin/org apply');
   });
 

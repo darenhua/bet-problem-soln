@@ -169,6 +169,9 @@ describe('phase 07: complete loop through server + CLI', () => {
     const prompt = renderStartPrompt(state(), { role: 'bet-manager', purpose: 'next-bet', workspacePath: ws, betId: 'B-W1' });
     expect(prompt).toContain(nextBetContext);
     expect(prompt).toContain(ws);
+    // Found live: a pasted prompt cannot run /org-attach, so the prompt names it as the user's own step.
+    expect(prompt).toContain('Attach first: the user types /org-attach bet-manager B-W1 --workspace');
+    expect(prompt).not.toMatch(/^First run:/m);
 
     // 9. Restart restores state, receipts and bindings; the frozen run is unchanged.
     const before = JSON.stringify(state());

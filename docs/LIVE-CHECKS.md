@@ -43,10 +43,13 @@ U2 depends on that rerun here.
 The real workspace (this folder) holds the corrected seed tree and outcome bet B-CAP at revision 5. The server runs
 with `bin/org serve` (started in the background on 2026-12-05; it does not survive a reboot, so run `bin/org serve` again then); the page is http://127.0.0.1:4317. Two persistent sessions are open in herdr panes beside the build session (session `org`, workspace
 `org-prototype`), both started with `claude --plugin-dir plugin`. Each waits at Claude Code's folder-trust prompt, which only
-you may answer. No real binding exists until you do. After that, paste:
+you may answer. No real binding exists until you do. In each pane, type the `/org-attach` command as its own message
+(a pasted prompt cannot run a slash command, so the prompt's first line names it as your step), then paste the prompt:
 
-- **Tree manager pane:** the output of `bin/org prompt tree-manager --text`. It starts with `/org-attach tree-manager …`.
-- **Bet manager pane:** the output of `bin/org prompt bet-manager --bet B-CAP --text`. It starts with `/org-attach bet-manager B-CAP …`.
+- **Tree manager pane:** done on 2026-12-05 after you allowed the trust answer. The session is bound as tree manager
+  (`.organizer/bindings.json`) and reported 0 pending reports at revision 5.
+- **Bet manager pane:** still at the trust prompt. Type `/org-attach bet-manager B-CAP --workspace <this folder>`,
+  then paste the output of `bin/org prompt bet-manager --bet B-CAP --text`.
 
 The page has the same prompts behind its copy buttons. Phase 09 starts when you answer B-CAP's open questions
 (which rant, who the participant is, the baseline and what counts as correct enough) in the bet-manager session.

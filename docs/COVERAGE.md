@@ -173,7 +173,7 @@ These rows judge what a role does, so each one is primarily a run of a Claude su
 | 08 | Ask the user for a rant and opportunities | DONE: fixtures/demo-rant.md, the user's own note (U4) |
 | 08 | Role subagents propose the initial tree and bet | the test/fixture-roles flow (seed-rant v2 and seed-rant-rerun on the user's rant; outcome-bet for B-CAP) |
 | 08 | The user approves; the single manager commits the actual data | DONE (U4): one tree-manager binding applied the seed and the B-CAP commit; the audit of the real workspace found no fixture ids or results |
-| 08 | Persistent sessions are started by hand | NOT DONE, one step from the user: two `claude --plugin-dir plugin` sessions (tree manager, bet manager B-CAP) are open in herdr panes, each at Claude Code's folder-trust prompt, which only the user may answer. No real binding exists yet. Then paste the start prompts (docs/LIVE-CHECKS.md "Real sessions") |
+| 08 | Persistent sessions are started by hand | HALF DONE: the tree manager session (herdr pane, `claude --plugin-dir plugin`) is bound in the real workspace after the user allowed its trust answer (2026-12-05); it read 0 pending reports at revision 5. The bet manager B-CAP pane still waits at Claude Code's folder-trust prompt, which only the user may answer. Found live: a pasted prompt cannot run `/org-attach`, so start prompts now name it as the user's own first message (docs/LIVE-CHECKS.md "Real sessions") |
 | 09 | Deliver the actual writing-agent flow to a real peer | BLOCKED ON USER: U5 |
 | 09 | Record genuine evidence | BLOCKED ON USER: U5 |
 | 09 | Review, then advance or revise | BLOCKED ON USER: U5 |

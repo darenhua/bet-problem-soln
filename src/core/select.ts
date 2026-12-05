@@ -680,7 +680,8 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
   const L: string[] = [];
   L.push(`You are the organizer ${role} (${purpose}). Workspace: ${ws}`);
   if (newBet) L.push(`First agree a new stable bet ID with the user (e.g. a UUID), then bind this session to it.`);
-  L.push(`First run: /org-attach ${attachArgs} --workspace ${shellWord(ws)}`);
+  // A slash command inside a pasted prompt is only text to the model, which cannot run it: the user types it.
+  L.push(`Attach first: the user types /org-attach ${attachArgs} --workspace ${shellWord(ws)} as its own message (you cannot run a slash command). If it has not been typed, ask for it before you report or write.`);
   L.push(`Read state: ${org('read')} (or read ${ws}/.organizer/workspace.json, field "state"). Never edit that file.`);
   L.push(role === 'tree-manager'
     ? `Write: ${org('apply <batch.json>')} (expectedRevision required; ack each report you reconcile). Pending reports: ${org('pending')}.`
