@@ -433,6 +433,12 @@ function checkSubmitScope(ix: Index, actor: Binding, scope: Scope, payload: Repo
   if (payload.kind === 'review') {
     for (const r of payload.basedOnRunIds) checkRun(r);
     for (const ev of payload.recommendation.evidenceIds) if (!ix.entries.has(ev)) throw new OrgError('not_found', `evidence ${ev} is not an entry; persist results before reviewing`);
+    // Refuse at the reviewer's submit what the tree manager's bet.put would refuse later (validate: Bet.review),
+    // so the reviewer learns it in its own session instead of leaving an unstorable recommendation pending.
+    const reviewBet = scope.betId ?? actor.betId;
+    const { verdict, evidenceIds } = payload.recommendation;
+    if (reviewBet && ix.bets.has(reviewBet) && verdict !== 'inconclusive' && !evidenceIds.some(id => isBetEvidence(ix, ix.entries.get(id), reviewBet)))
+      invalid(`a ${verdict} review must cite evidence from bet ${reviewBet}: one of its runs, an observation of one, or its results report; work reports, ticket states and other reports are progress, not evidence`);
   }
 }
 

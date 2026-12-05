@@ -489,12 +489,56 @@ export function selectBetView(state: State, betId: ID): BetView | null {
   };
 }
 
+// ---------------------------------------------------------------- review context
+
+export type ReviewDeliverable = {
+  id: ID;
+  title: string;
+  kind: Spec['kind'];
+  status: Deliverable['status'];
+  linearProject: Deliverable['linearProject'];
+  tickets: { id: ID; latest: TicketState | null }[];
+  /** Work reports for this deliverable (scope or sender), oldest first: what was built, never evidence (SPEC §6.3). */
+  workReportIds: ID[];
+};
+export type ReviewContext = {
+  bet: Bet;
+  resultsSheetUrl: string | null;
+  runs: { id: ID; participant: string; planVersion: number }[];
+  deliverables: ReviewDeliverable[];
+};
+
+/**
+ * What the reviewer (and the page's review section) needs beside the frozen runs: the results sheet and the execution
+ * context per deliverable (one-liner, status, Linear project, newest observed ticket state, work report ids).
+ */
+export function selectReviewContext(state: State, betId: ID): ReviewContext | null {
+  const bet = state.bets.find((b) => b.id === betId);
+  if (!bet) return null;
+  const work = reportsOf(state, 'work').filter((w) => reportBelongsToBet(state, w, betId));
+  return {
+    bet,
+    resultsSheetUrl: bet.resultsSheetUrl,
+    runs: entriesOf(state, 'run').filter((r) => r.data.snapshot.betId === betId).map((r) => ({ id: r.id, participant: r.data.participant, planVersion: r.data.snapshot.planVersion })),
+    deliverables: deliverablesOf(state, betId).map((d) => ({
+      id: d.id,
+      title: d.title,
+      kind: d.spec.kind,
+      status: d.status,
+      linearProject: d.linearProject,
+      tickets: ticketViews(state, d.tickets).map((t) => ({ id: t.id, latest: t.latest })),
+      workReportIds: work.filter((w) => (w.scope.deliverableId ?? w.data.from.deliverableId) === d.id).map((w) => w.id),
+    })),
+  };
+}
+
 // ---------------------------------------------------------------- diff
 
 export const MATERIAL_FIELDS = {
-  node: ['title', 'problem', 'candidateSolution', 'context', 'stage', 'dependsOnIds', 'criterion', 'parentId'],
+  // A review's tree update is a stage plus the evidence it cites and, often, a narrowed verification scope.
+  node: ['title', 'problem', 'candidateSolution', 'context', 'stage', 'verificationScope', 'evidenceIds', 'dependsOnIds', 'criterion', 'parentId'],
   bet: ['hypothesis', 'protocol', 'phase', 'review'],
-  deliverable: ['spec', 'status'],
+  deliverable: ['title', 'spec', 'status'],
 } as const;
 
 export type FieldChange = { field: string; before: unknown; after: unknown };
@@ -536,7 +580,7 @@ export function selectDiff(state: State, rootId: ID, fromSeq: number, toSeq?: nu
     if (entity === 'node') return state.nodes.find((n) => n.id === id)?.title ?? null;
     if (entity === 'bet') return state.bets.find((b) => b.id === id)?.title ?? null;
     const d = state.deliverables.find((x) => x.id === id);
-    return d ? `${d.spec.kind} (${d.betId})` : null;
+    return d ? (d.title || `${d.spec.kind} (${d.betId})`) : null;
   };
 
   const groups = new Map<string, DiffGroup>();
@@ -654,6 +698,16 @@ function latestHandoff(state: State, betId?: ID): { bet: Bet; context: string } 
   return best ? { bet: best.bet, context: best.bet.review!.nextBetContext } : null;
 }
 
+/** One execution-context line for the reviewer: one-liner, status, Linear project, observed ticket states, work reports. */
+function reviewDeliverableLine(d: ReviewDeliverable): string {
+  const parts = [
+    d.linearProject ? `Linear project ${d.linearProject.name} ${d.linearProject.url}` : 'no Linear project',
+    d.tickets.length ? `tickets ${d.tickets.map((t) => `${t.id} ${t.latest ? `${t.latest.name} (${t.latest.type})` : 'no observed status'}`).join(', ')}` : 'no tickets',
+    d.workReportIds.length ? `work reports ${d.workReportIds.join(', ')}` : 'no work reports',
+  ];
+  return `- ${d.id}${d.title ? ` "${d.title}"` : ''} (${d.kind}, ${d.status}; ${parts.join('; ')})`;
+}
+
 /** A path as one shell word: bare when it has only safe characters, else single-quoted. */
 function shellWord(p: string): string {
   return /^[A-Za-z0-9_./:@%+=,-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`;
@@ -673,7 +727,8 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
   const deliverable = input.deliverableId ? state.deliverables.find((d) => d.id === input.deliverableId) : undefined;
   const betId = input.betId ?? deliverable?.betId;
   const node = input.nodeId ? state.nodes.find((n) => n.id === input.nodeId) : undefined;
-  const newBet = role === 'bet-manager' && (purpose === 'new-bet' || purpose === 'next-bet') && !input.betId;
+  // A next-bet prompt's betId names the PREVIOUS bet (the handoff's source); the fresh session always binds a new id.
+  const newBet = role === 'bet-manager' && ((purpose === 'new-bet' && !input.betId) || purpose === 'next-bet');
 
   const attachBet = role === 'tree-manager' ? undefined : newBet ? '<new-bet-id>' : betId;
   const attachArgs = [role, attachBet, role === 'execution' ? input.deliverableId : undefined].filter(Boolean).join(' ');
@@ -692,7 +747,7 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
   const ids: string[] = [];
   if (node) ids.push(`node ${node.id} "${node.title}" (${node.kind}, ${node.stage})`);
   else if (input.nodeId) ids.push(`node ${input.nodeId}`);
-  if (betId) {
+  if (betId && purpose !== 'next-bet') {
     const b = state.bets.find((x) => x.id === betId);
     ids.push(b ? `bet ${b.id} "${b.title}" (${b.kind}, ${b.phase}, plan v${b.planVersion}, root ${b.rootId}, target ${b.targetNodeId})` : `bet ${betId}`);
   }
@@ -715,8 +770,17 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
       break;
     case 'next-bet': {
       const h = latestHandoff(state, input.betId);
-      L.push(`Task: shape the next bet from the previous review with shape-bet, then submit a bet_proposal report.`);
+      const prev = h?.bet ?? (input.betId ? state.bets.find((b) => b.id === input.betId) : undefined);
+      if (prev) {
+        const stage = (id: ID) => {
+          const n = state.nodes.find((x) => x.id === id);
+          return n ? `${n.id} ${n.stage} (${clip(n.title, 60)})` : `${id} missing`;
+        };
+        L.push(`Previous bet ${prev.id} "${prev.title}" (${prev.review?.verdict ?? `no review, ${prev.phase}`}); its hypothesis: ${prev.hypothesis}`);
+        L.push(`Tree now (root ${prev.rootId}): ${[...new Set([prev.targetNodeId, ...prev.scopeNodeIds])].map(stage).join('; ')}.`);
+      }
       L.push(h ? `Handoff from bet ${h.bet.id}:\n${h.context}` : `No stored next-bet handoff yet; ask the user for context.`);
+      L.push(`Task: propose a NEW bet${prev ? ` (not a change to ${prev.id})` : ''} derived from the tree and this handoff with shape-bet: a one-liner hypothesis and one-liner deliverables (each a short title, status exploring, no Linear project or tickets yet). Submit a bet_proposal report for the new bet ID${prev ? `, citing ${prev.id}'s review in its reason` : ''}; the tree manager commits it.`);
       break;
     }
     case 'explore':
@@ -738,8 +802,18 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
       break;
     }
     case 'review': {
+      const rc = betId ? selectReviewContext(state, betId) : null;
+      if (rc) {
+        L.push(`Hypothesis: ${rc.bet.hypothesis}`);
+        L.push(rc.resultsSheetUrl
+          ? `Results sheet: ${rc.resultsSheetUrl} (what to collect from the participant; fill it from the user's notes).`
+          : `Results sheet: none linked yet; ask the user for it, else fill results against the frozen protocol.`);
+        if (rc.deliverables.length) L.push(`Execution context (what was built: progress, never evidence):\n${rc.deliverables.map(reviewDeliverableLine).join('\n')}`);
+      }
       const runs = entriesOf(state, 'run').filter((r) => r.data.snapshot.betId === betId).map((r) => r.id);
-      if (runs.length) L.push(`Frozen runs: ${runs.join(', ')}.`);
+      L.push(runs.length
+        ? `Frozen runs: ${runs.join(', ')}.`
+        : `No frozen run yet: submit a run_request (expectedPlanVersion ${bet?.planVersion ?? '?'}) and wait for the tree manager to freeze it before you submit results.`);
       L.push(`Task: the user will paste notes. Fill results with fill-results (submit a results report against a frozen run), then recommend a verdict with review-bet (review report with real evidence IDs and nextBetContext).`);
       break;
     }

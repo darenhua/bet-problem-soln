@@ -439,20 +439,7 @@ function BetView({ state, betId, prompt, selectBet }: { state: State; betId: str
         </details>
       ))}
 
-      <h3>Review and handoff</h3>
-      {v.review ? (
-        <table className="kv">
-          <tbody>
-            <tr><th scope="row">Verdict</th><td><Badge tone={`verdict-${v.review.verdict}`}>{v.review.verdict}</Badge></td></tr>
-            <tr><th scope="row">Summary</th><td>{v.review.summary}</td></tr>
-            <tr><th scope="row">Limitations</th><td>{v.review.limitations}</td></tr>
-            <tr><th scope="row">Evidence</th><td>{v.reviewEvidence.length ? <ul className="plain">{v.reviewEvidence.map((e) => <li key={e.id}><code>{e.id}</code> {e.missing ? <span className="err">missing</span> : e.snippet}</li>)}</ul> : <span className="muted">none cited</span>}</td></tr>
-            <tr><th scope="row">Next-bet context</th><td><pre className="handoff">{v.review.nextBetContext}</pre><CopyPrompt label="Copy next-bet prompt" text={prompt({ role: 'bet-manager', purpose: 'next-bet', betId })} /></td></tr>
-          </tbody>
-        </table>
-      ) : v.proposedReview ? (
-        <p>Proposed (not yet reconciled): {entrySnippet(v.proposedReview)}</p>
-      ) : <p className="muted">No review yet.</p>}
+      <ReviewHandoff state={state} betId={betId} prompt={prompt} />
 
       <TreeDiffSection state={state} betId={betId} />
 
@@ -464,6 +451,53 @@ function BetView({ state, betId, prompt, selectBet }: { state: State; betId: str
         </ul>
       </>)}
     </section>
+  );
+}
+
+// ---------------------------------------------------------------- review and handoff (read-only)
+
+/** SPEC §6.4, §7.1 Review/Closed: the stored review and its copy-ready next-bet prompt, or the proposal still pending. */
+export function ReviewHandoff({ state, betId, prompt }: { state: State; betId: string; prompt: PromptFn }) {
+  const v = selectBetView(state, betId);
+  if (!v) return null;
+  // A review report the tree manager has not reconciled yet: shown in full (verdict, recommended tree changes,
+  // handoff) so the user can read it, but with no copy button: the handoff is ready only once the manager stores it.
+  const pendingReview = [...v.pending].reverse().find((r) => r.data.payload.kind === 'review');
+  const proposal = pendingReview && pendingReview.data.payload.kind === 'review' ? pendingReview.data.payload.recommendation : null;
+  return (
+    <>
+      <h3>Review and handoff</h3>
+      <p className="small">Results sheet: {v.bet.resultsSheetUrl
+        ? <a href={v.bet.resultsSheetUrl} target="_blank" rel="noopener noreferrer">{v.bet.resultsSheetUrl}</a>
+        : <span className="muted">none linked yet</span>}</p>
+      {proposal && pendingReview && (
+        <div className="proposed-review">
+          <p className="warn">Proposed by the reviewer, not yet reconciled by the tree manager (<code>{pendingReview.id}</code>).</p>
+          <table className="kv">
+            <tbody>
+              <tr><th scope="row">Verdict</th><td><Badge tone={`verdict-${proposal.verdict}`}>{proposal.verdict}</Badge></td></tr>
+              <tr><th scope="row">Summary</th><td>{proposal.summary}</td></tr>
+              <tr><th scope="row">Limitations</th><td>{proposal.limitations}</td></tr>
+              <tr><th scope="row">Evidence</th><td>{proposal.evidenceIds.length ? proposal.evidenceIds.map((id, i) => <span key={id}>{i > 0 && ', '}<code>{id}</code></span>) : <span className="muted">none cited</span>}</td></tr>
+              <tr><th scope="row">Next-bet context</th><td><pre className="handoff">{proposal.nextBetContext}</pre></td></tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+      {v.review ? (
+        <table className="kv">
+          <tbody>
+            <tr><th scope="row">Verdict</th><td><Badge tone={`verdict-${v.review.verdict}`}>{v.review.verdict}</Badge></td></tr>
+            <tr><th scope="row">Summary</th><td>{v.review.summary}</td></tr>
+            <tr><th scope="row">Limitations</th><td>{v.review.limitations}</td></tr>
+            <tr><th scope="row">Evidence</th><td>{v.reviewEvidence.length ? <ul className="plain">{v.reviewEvidence.map((e) => <li key={e.id}><code>{e.id}</code> {e.missing ? <span className="err">missing</span> : e.snippet}</li>)}</ul> : <span className="muted">none cited</span>}</td></tr>
+            <tr><th scope="row">Next-bet context</th><td><pre className="handoff">{v.review.nextBetContext}</pre><CopyPrompt label="Copy next-bet prompt" text={prompt({ role: 'bet-manager', purpose: 'next-bet', betId })} /></td></tr>
+          </tbody>
+        </table>
+      ) : proposal ? null : v.proposedReview ? (
+        <p>Latest review recommendation (reconciled, not stored as this bet's review): {entrySnippet(v.proposedReview)}</p>
+      ) : <p className="muted">No review yet.</p>}
+    </>
   );
 }
 
