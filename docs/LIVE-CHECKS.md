@@ -48,8 +48,8 @@ you may answer. No real binding exists until you do. In each pane, type the `/or
 
 - **Tree manager pane:** done on 2026-12-05 after you allowed the trust answer. The session is bound as tree manager
   (`.organizer/bindings.json`) and reported 0 pending reports at revision 5.
-- **Bet manager pane:** still at the trust prompt. Type `/org-attach bet-manager B-CAP --workspace <this folder>`,
-  then paste the output of `bin/org prompt bet-manager --bet B-CAP --text`.
+- **Bet manager pane:** bound to B-CAP on 2026-12-05 after you accepted its trust prompt. It is asking you B-CAP's
+  open protocol questions (rant, participant, baseline, what counts as correct).
 
 The page has the same prompts behind its copy buttons. Phase 09 starts when you answer B-CAP's open questions
 (which rant, who the participant is, the baseline and what counts as correct enough) in the bet-manager session.
