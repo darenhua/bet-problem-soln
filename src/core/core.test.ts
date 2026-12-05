@@ -132,7 +132,7 @@ describe('bets', () => {
     const row: Deliverable = { ...SEED.deliverables.find(d => d.id === 'D-QUEST')!, id: 'D-OUT2', betId: 'B-OUT2' };
     const s = run(SEED, TM, [{ type: 'bet.put', value: out, reason: 'support', sourceIds: [] }, { type: 'deliverable.put', value: row, reason: 'row', sourceIds: [] }]).state;
     expect(s.bets.filter(b => b.phase !== 'closed')).toHaveLength(4);
-    const err = expectOrg(() => run(s, TM, [{ type: 'bet.put', value: { ...quest, supportsDeliverableId: 'D-OUT2' }, reason: 'cycle', sourceIds: [] }]), 'invalid');
+    const err = expectOrg(() => run(s, TM, [{ type: 'bet.put', value: { ...quest, supportsDeliverableId: 'D-OUT2' } as State['bets'][number], reason: 'cycle', sourceIds: [] }]), 'invalid');
     expect(err.details.join()).toMatch(/support cycle/);
   });
 
