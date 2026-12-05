@@ -227,6 +227,35 @@ describe('bets', () => {
     expectOrg(() => run(SEED, TM, [{ type: 'bet.put', value: { ...quest, phase: 'closed', review: { verdict: 'supported', summary: 's', limitations: 'l', evidenceIds: [], nextBetContext: 'n' } }, reason: 'x', sourceIds: [] }]), 'invalid');
   });
 
+  it("a supported or rejected verdict must cite evidence from this bet, not another bet's", () => {
+    const freeze = (s: State, betId: string) => {
+      const r = run(s, TM, [{ type: 'run.freeze', betId, expectedPlanVersion: 1, mode: 'internal', participant: 'p', context: 'c' }]).state;
+      return { s: r, runId: r.entries.at(-1)!.id };
+    };
+    const { s: s1, runId: questRun } = freeze(SEED, 'B-QUEST');
+    const obs = run(s1, TM, [{ type: 'entry.add', scope: { betId: 'B-QUEST' }, data: { kind: 'observation', runId: questRun, value: { kind: 'other', text: 'quest saw it' }, provenance: 'observed', sourceExcerpt: '', refs: [] } }]).state;
+    const questObs = obs.entries.at(-1)!.id;
+    const review = (s: State, verdict: 'supported' | 'rejected', evidenceIds: string[]) =>
+      run(s, TM, [{ type: 'bet.put', value: { ...s.bets.find(b => b.id === 'B-SAT')!, review: { verdict, summary: 's', limitations: 'l', evidenceIds, nextBetContext: 'n' } }, reason: 'verdict', sourceIds: [] }]);
+    // Reject: only B-QUEST's run and observation (same root, strong evidence, wrong bet).
+    for (const verdict of ['supported', 'rejected'] as const) {
+      try {
+        review(obs, verdict, [questRun, questObs]);
+        throw new Error('accepted');
+      } catch (e) {
+        expect((e as OrgError).code).toBe('invalid');
+        expect((e as OrgError).details.join('\n')).toMatch(/B-SAT: a .* verdict must cite evidence from this bet/);
+      }
+    }
+    // Accept: B-SAT's own run, an observation of it, or a review report scoped to B-SAT (alongside the other bet's).
+    const { s: s2, runId: satRun } = freeze(obs, 'B-SAT');
+    expect(review(s2, 'supported', [questRun, satRun]).state.bets.find(b => b.id === 'B-SAT')!.review!.verdict).toBe('supported');
+    const s3 = run(s2, TM, [{ type: 'entry.add', scope: { betId: 'B-SAT' }, data: { kind: 'observation', runId: satRun, value: { kind: 'other', text: 'sat saw it' }, provenance: 'observed', sourceExcerpt: '', refs: [] } }]).state;
+    expect(review(s3, 'rejected', [s3.entries.at(-1)!.id]).state.bets.find(b => b.id === 'B-SAT')!.review!.verdict).toBe('rejected');
+    const s4 = run(s3, REV, [submit({ kind: 'review', recommendation: { verdict: 'supported', summary: 's', limitations: 'l', evidenceIds: [satRun], nextBetContext: 'n' }, basedOnRunIds: [satRun] }, { betId: 'B-SAT' })]).state;
+    expect(review(s4, 'supported', [questObs, s4.entries.at(-1)!.id]).state.bets.find(b => b.id === 'B-SAT')!.review!.evidenceIds).toHaveLength(2);
+  });
+
   it('planVersion bumps once per batch only for material design change', () => {
     const sat = SEED.bets.find(b => b.id === 'B-SAT')!;
     const flow = SEED.deliverables.find(d => d.id === 'D-FLOW')!;

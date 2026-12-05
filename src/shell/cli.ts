@@ -3,7 +3,7 @@
 // workspace.json directly; submit/apply/sync talk to the single-writer server.
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { digest } from '../core/reduce';
 import { renderStartPrompt, selectPending, type PromptPurpose } from '../core/select';
 import { ApplyRequest, Binding, Command, OrgError, Report, Role, Scope, type ApplyResult } from '../core/types';
@@ -21,13 +21,34 @@ export type Io = {
   err: (text: string) => void;
 };
 
-type Args = { positional: string[]; flags: Record<string, string | true> };
+type Args = { positional: string[]; flags: Record<string, string | true>; missing: string[] };
 
 const BOOLEAN_FLAGS = new Set(['force', 'text', 'help']);
 
+/**
+ * Flags each command reads, besides the global `--workspace` and `--help`. Anything else is refused
+ * (a typo such as `--worksapce` must never fall back to another workspace).
+ */
+export const COMMAND_FLAGS: Record<string, readonly string[]> = {
+  init: [],
+  serve: ['port'],
+  read: [],
+  pending: [],
+  prompt: ['purpose', 'node', 'bet', 'deliverable', 'text'],
+  attach: ['session', 'force'],
+  binding: ['session', 'role'],
+  submit: ['session', 'as', 'scope', 'dedupe', 'request-id'],
+  apply: ['session', 'as', 'request-id'],
+  sync: [],
+  recover: ['force'],
+};
+const GLOBAL_FLAGS = ['workspace', 'help'];
+
+/** Parses argv. A value flag with no value is listed in `missing` (checked after unknown flags). */
 export function parseArgs(argv: string[]): Args {
   const positional: string[] = [];
   const flags: Record<string, string | true> = {};
+  const missing: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '-' || !a.startsWith('--')) {
@@ -40,13 +61,30 @@ export function parseArgs(argv: string[]): Args {
     else if (BOOLEAN_FLAGS.has(name)) flags[name] = true;
     else {
       const v = argv[i + 1];
-      if (v === undefined) throw new ShellError('invalid', `--${name} needs a value`);
+      if (v === undefined) {
+        missing.push(name);
+        flags[name] = true;
+        continue;
+      }
       flags[name] = v;
       i++;
     }
   }
-  return { positional, flags };
+  return { positional, flags, missing };
 }
+
+/** Refuses a flag the command does not read, then a value flag given without a value. */
+export function checkFlags(cmd: string, a: Args): void {
+  const allowed = COMMAND_FLAGS[cmd];
+  if (!Object.hasOwn(COMMAND_FLAGS, cmd) || !allowed) return; // unknown command: reported by the dispatcher
+  for (const name of Object.keys(a.flags)) {
+    if (!GLOBAL_FLAGS.includes(name) && !allowed.includes(name)) fail('invalid', `unknown flag --${name} for ${cmd}`);
+  }
+  for (const name of a.missing) fail('invalid', `--${name} needs a value`);
+}
+
+/** This CLI's own bin/org (prompts name it by absolute path; the workspace may be anywhere). */
+export const ORG_BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../bin/org');
 
 const str = (v: string | true | undefined): string | undefined => (typeof v === 'string' ? v : undefined);
 
@@ -152,11 +190,20 @@ async function cmdSubmit(ws: string, a: Args, io: Io) {
   // highest-seq report as the latest, and a live report posted ahead of them would show a stale status.
   const hadSpool = spoolList(ws).length > 0;
   const spool = hadSpool ? await cmdSync(ws) : null;
-  const spoolFields = spool ? { spoolReplayed: spool.replayed, spoolRemaining: spool.remaining } : {};
+  // What the replay persisted or rejected; never hidden, whatever happens to the live report.
+  const spoolFields = (remaining: number) => spool ? {
+    spoolReplayed: spool.replayed, spoolRemaining: remaining, spoolEntryIds: spool.entryIds,
+    ...(spool.errors.length ? { spoolErrors: spool.errors } : {}),
+  } : {};
+  /** The same facts as error details (`details` is string[]): `name: value`, arrays as JSON. */
+  const spoolDetails = (): string[] => spool ? [
+    `spoolReplayed: ${spool.replayed}`, `spoolRemaining: ${spoolList(ws).length}`, `spoolEntryIds: ${JSON.stringify(spool.entryIds)}`,
+    ...(spool.errors.length ? [`spoolErrors: ${JSON.stringify(spool.errors)}`] : []),
+  ] : [];
   const live = (body: ApplyResult & { replayed: boolean }) => ({
     entryId: body.entryIds[0], revision: body.revision, replayed: body.replayed, spooled: false, requestId,
     deduped: (body.deduped ?? []).includes(body.entryIds[0]),
-    ...spoolFields,
+    ...spoolFields(spool?.remaining ?? 0),
   });
 
   // This very request was already spooled and has just been replayed: that replay is its result.
@@ -171,15 +218,18 @@ async function cmdSubmit(ws: string, a: Args, io: Io) {
     const out = await postApply(ws, request);
     if (out.kind === 'ok') return live(out.body);
     // A 4xx is a real rejection (spooling would only replay it); a 5xx means the server could not take it.
-    if (out.kind === 'error' && out.status < 500) serverRejected(out);
+    // The spooled reports replayed just before it are persisted all the same: the details say so.
+    if (out.kind === 'error' && out.status < 500) {
+      throw new ShellError(out.error.code ?? `http_${out.status}`, out.error.message ?? `server answered ${out.status}`, [...(out.error.details ?? []), ...spoolDetails()]);
+    }
     reason = out.kind === 'error' ? `server error ${out.status}: ${out.error.message}` : out.reason;
   }
   try {
     spoolWrite(ws, request);
   } catch (e) {
-    fail('spool_failed', `server unreachable (${reason}) and the report could not be spooled: ${(e as Error).message}. Retry the same command; it is idempotent.`);
+    fail('spool_failed', `server unreachable (${reason}) and the report could not be spooled: ${(e as Error).message}. Retry the same command; it is idempotent.`, spoolDetails());
   }
-  return { spooled: true, requestId, reason, ...(spool ? { spoolReplayed: spool.replayed, spoolRemaining: spoolList(ws).length } : {}) };
+  return { spooled: true, requestId, reason, ...spoolFields(spoolList(ws).length) };
 }
 
 async function cmdApply(ws: string, a: Args, io: Io) {
@@ -210,6 +260,7 @@ async function cmdSync(ws: string) {
   let replayed = 0;
   const errors: SyncError[] = [];
   const results = new Map<string, { request: ApplyRequest; body: ApplyResult & { replayed: boolean } }>();
+  const entryIds: string[] = [];
   let stoppedAt: string | undefined;
   for (const item of items) {
     if (!item.request) {
@@ -226,6 +277,7 @@ async function cmdSync(ws: string) {
     if (out.kind === 'ok') {
       spoolDelete(item.file); // only after the server's 200 (durably persisted or already applied)
       results.set(item.request.requestId, { request: item.request, body: out.body });
+      entryIds.push(...out.body.entryIds);
       replayed++;
       continue;
     }
@@ -239,12 +291,12 @@ async function cmdSync(ws: string) {
     errors.push({ ...base, rejected });
   }
   const remaining = spoolList(ws).length;
-  return { replayed, remaining, errors, results, ...(stoppedAt !== undefined ? { stoppedAt } : {}) };
+  return { replayed, remaining, errors, entryIds, results, ...(stoppedAt !== undefined ? { stoppedAt } : {}) };
 }
 
 /** `org sync`'s printed result. */
 async function cmdSyncOut(ws: string) {
-  const { results: _results, stoppedAt, ...rest } = await cmdSync(ws);
+  const { results: _results, entryIds: _entryIds, stoppedAt, ...rest } = await cmdSync(ws);
   return { ...rest, ...(stoppedAt !== undefined ? { unreachable: stoppedAt } : {}) };
 }
 
@@ -274,6 +326,7 @@ function cmdPrompt(ws: string, a: Args) {
     role: parsedRole.data,
     purpose: str(a.flags.purpose) as PromptPurpose | undefined,
     workspacePath: ws,
+    orgBin: ORG_BIN,
     nodeId: str(a.flags.node),
     betId: str(a.flags.bet),
     deliverableId: str(a.flags.deliverable),
@@ -299,6 +352,10 @@ export async function runCli(argv: string[], io: Io): Promise<number> {
   try {
     const a = parseArgs(argv);
     const cmd = a.positional[0];
+    if (cmd && a.flags.help !== true) {
+      if (!Object.hasOwn(COMMAND_FLAGS, cmd)) fail('invalid', `unknown command ${cmd}\n${USAGE}`);
+      checkFlags(cmd, a);
+    }
     if (!cmd || a.flags.help === true) {
       io.out(USAGE + '\n');
       return cmd ? 0 : 1;

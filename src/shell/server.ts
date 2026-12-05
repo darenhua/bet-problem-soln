@@ -16,6 +16,8 @@ export const DEFAULT_PORT = 4317;
 const MAX_BODY = 8 * 1024 * 1024;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_DIST = path.resolve(HERE, '../../dist');
+/** The repo's bin/org, reported by GET /state so the UI's prompts name the CLI by absolute path. */
+export const ORG_BIN = path.resolve(HERE, '../../bin/org');
 
 export type StartOptions = {
   workspace: string;
@@ -23,6 +25,12 @@ export type StartOptions = {
   distDir?: string;
   log?: (line: string) => void;
   fsOps?: FsOps;            // test seam for persistence failures
+  /**
+   * Called once when server.lock no longer holds this server's own content at write time (another server
+   * took it over, or it was removed). The write is refused (500 lock_lost) before this runs. `org serve`
+   * logs and exits non-zero; the default only logs, so an in-process caller decides.
+   */
+  onLockLost?: (message: string) => void;
 };
 export type RunningServer = {
   port: number;
@@ -138,7 +146,8 @@ export async function startServer(opts: StartOptions): Promise<RunningServer> {
   const ops = opts.fsOps ?? realFs;
 
   initWorkspace(workspace);
-  const release = acquireLock(workspace);
+  const lock = acquireLock(workspace);
+  const release = lock;
   // Fixed for this server's lifetime. GET /state 304s only for a client that names it, so a browser kept
   // open across a restart (or `org recover`, or another workspace on the same port) always gets fresh data.
   const instance = randomBytes(8).toString('hex');
@@ -157,6 +166,20 @@ export async function startServer(opts: StartOptions): Promise<RunningServer> {
     tail = run.catch(() => undefined);
     return run;
   };
+
+  // Single writer at write time: acquisition alone cannot exclude every race (three servers, or a crash
+  // between a takeover's rename and its put-back), so every save first checks that server.lock is still
+  // exactly this server's. A momentary gap (a racing takeover renames our lock and puts it back at once)
+  // is re-checked once after a short wait before the server gives up.
+  let lockLost = false;
+  const checkLock = async (): Promise<void> => {
+    if (!lockLost && !lock.held()) {
+      await new Promise((r) => setTimeout(r, 100));
+      if (!lock.held()) lockLost = true;
+    }
+    if (lockLost) throw new ShellError('lock_lost', `${paths(workspace).lock} no longer holds this server's lock (pid ${process.pid}); refusing to write. Another server may own the workspace; restart with \`org serve\`.`);
+  };
+  let lockLostReported = false;
 
   const handleApply = async (req: http.IncomingMessage, res: http.ServerResponse) => {
     let body: unknown;
@@ -178,9 +201,10 @@ export async function startServer(opts: StartOptions): Promise<RunningServer> {
     }
     const request = parsed.data;
     try {
-      const out = await enqueue(() => {
+      const out = await enqueue(async () => {
         const r = applyRequest(doc, request, { at: new Date().toISOString(), newId });
         if (!r.replayed) {
+          await checkLock(); // throws -> nothing persisted
           saveDoc(workspace, r.doc, ops); // throws -> in-memory doc stays as it was
           doc = r.doc;
         }
@@ -192,6 +216,15 @@ export async function startServer(opts: StartOptions): Promise<RunningServer> {
       if (e instanceof OrgError) {
         log(`apply ${request.requestId} rejected: ${e.code} ${e.message}`);
         return sendError(res, HTTP_STATUS[e.code] ?? 400, e.code, e.message, e.details);
+      }
+      if (e instanceof ShellError && e.code === 'lock_lost') {
+        log(`apply ${request.requestId} refused: ${e.message}`);
+        sendError(res, 500, 'lock_lost', `apply refused and nothing was persisted: ${e.message}`);
+        if (!lockLostReported) {
+          lockLostReported = true;
+          res.once('finish', () => (opts.onLockLost ?? log)(e.message));
+        }
+        return;
       }
       log(`apply ${request.requestId} failed: ${(e as Error).message}`);
       return sendError(res, 500, 'internal', `apply failed and nothing was persisted: ${(e as Error).message}`);
@@ -208,7 +241,7 @@ export async function startServer(opts: StartOptions): Promise<RunningServer> {
       res.writeHead(304, { 'cache-control': 'no-store' });
       return res.end();
     }
-    sendJson(res, 200, { state: doc.state, spool: spoolNow, workspace, instance });
+    sendJson(res, 200, { state: doc.state, spool: spoolNow, workspace, instance, orgBin: ORG_BIN });
   };
 
   const handleStatic = (rawPath: string, method: string, res: http.ServerResponse) => {
@@ -306,7 +339,13 @@ export async function startServer(opts: StartOptions): Promise<RunningServer> {
 /** Foreground entry used by `org serve` and `tsx src/shell/server.ts`. Exits on SIGINT/SIGTERM after cleanup. */
 export async function serveForeground(opts: { workspace: string; port?: number; distDir?: string }): Promise<RunningServer> {
   const log = (line: string) => process.stdout.write(`${new Date().toISOString()} ${line}\n`);
-  const running = await startServer({ ...opts, log });
+  const onLockLost = (message: string) => {
+    log(`lock lost: ${message}; exiting`);
+    // Not ours any more: remove server.json only if it is still ours, and never touch the lock.
+    try { removeServerInfo(opts.workspace); } catch { /* ignore */ }
+    process.exit(1);
+  };
+  const running = await startServer({ ...opts, log, onLockLost });
   const stop = (sig: string) => {
     log(`received ${sig}; shutting down`);
     running.close().then(() => process.exit(0), () => process.exit(1));

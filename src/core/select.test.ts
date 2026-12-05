@@ -421,10 +421,22 @@ describe('renderStartPrompt', () => {
     expect(p).toContain(`Workspace: ${WS}`);
     expect(p).toContain('(seed)');
     expect(p).toContain('/org-attach tree-manager\n');
-    expect(p).toContain(`cd ${WS} && bin/org read`);
+    expect(p).toContain(`bin/org read --workspace ${WS}`);
+    expect(p).not.toContain('cd ');
     expect(p).toContain(`${WS}/.organizer/workspace.json`);
     for (const k of ROLE_SKILLS['tree-manager']) expect(p).toContain(k);
     for (const k of ROLE_SKILLS['bet-manager']) expect(p).not.toContain(k);
+  });
+
+  it('names the CLI by its absolute path and the workspace by --workspace (the workspace need not be the repo)', () => {
+    const orgBin = '/opt/organizer/bin/org';
+    const tm = renderStartPrompt(s, { role: 'tree-manager', purpose: 'reconcile', workspacePath: '/data/my ws', orgBin });
+    expect(tm).toContain(`Read state: ${orgBin} read --workspace '/data/my ws'`);
+    expect(tm).toContain(`Write: ${orgBin} apply <batch.json> --workspace '/data/my ws'`);
+    expect(tm).toContain(`(${orgBin} pending --workspace '/data/my ws')`);
+    const ex = renderStartPrompt(s, { role: 'execution', workspacePath: WS, orgBin, betId: 'B-QUEST' });
+    expect(ex).toContain(`${orgBin} submit <report.json> --workspace ${WS}`);
+    expect(ex).not.toMatch(/(^|[^/])bin\/org/);
   });
 
   it('tree-manager correction names the node', () => {

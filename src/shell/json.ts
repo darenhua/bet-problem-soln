@@ -285,60 +285,112 @@ function readText(file: string): string | null {
   try { return fs.readFileSync(file, 'utf8'); } catch { return null; }
 }
 
-/** Test seam for the stale-lock race: called after a lock is judged stale, before it is renamed away. */
-export type LockHooks = { afterStaleCheck?: (staleContent: string) => void };
+/**
+ * Test seams. `afterStaleCheck` runs after a lock is judged stale, before it is renamed away. `link`
+ * replaces fs.linkSync (e.g. to simulate a filesystem without hard links).
+ */
+export type LockHooks = { afterStaleCheck?: (staleContent: string) => void; link?: (existing: string, target: string) => void };
+
+/** link(2) errors that mean "this filesystem has no hard links", not "the lock exists". */
+const NO_HARD_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'ENOSYS']);
+
+/** An unparseable or empty lock younger than this is taken to be one being written, so it is live. */
+export const LOCK_YOUNG_MS = 10_000;
+
+/** "<pid> <token>" (or a bare "<pid>" from older builds); anything else is unparseable. */
+function parseLock(text: string): number | null {
+  const m = /^(\d+)(?: [0-9a-f]{16})?\s*$/.exec(text);
+  return m ? Number.parseInt(m[1] as string, 10) : null;
+}
+
+function writeExclusive(file: string, content: string): void {
+  const fd = fs.openSync(file, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY, FILE_MODE);
+  try {
+    const buf = Buffer.from(content, 'utf8');
+    let off = 0;
+    while (off < buf.length) off += fs.writeSync(fd, buf, off, buf.length - off);
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/**
+ * Create `target` holding `content`, failing with EEXIST if it exists. The content goes to a private temp
+ * file that is hard-linked into place, so the file is never visible empty. On a filesystem without hard
+ * links it falls back to an O_EXCL create of `target` itself (briefly visible empty: see LOCK_YOUNG_MS).
+ */
+function placeExclusive(target: string, content: string, link: (existing: string, target: string) => void): void {
+  const tmp = `${target}.new-${process.pid}-${randomBytes(4).toString('hex')}`;
+  let fallback = false;
+  try {
+    writeExclusive(tmp, content);
+    link(tmp, target);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === undefined || !NO_HARD_LINKS.has(code)) throw e;
+    fallback = true;
+  } finally {
+    try { fs.unlinkSync(tmp); } catch { /* ignore */ }
+  }
+  if (fallback) writeExclusive(target, content);
+}
+
+/** The value acquireLock returns: call it to release; `held()` says whether server.lock is still exactly ours. */
+export type Lock = (() => void) & { content: string; held: () => boolean };
 
 /**
  * Exclusive instance lock. server.lock holds "<pid> <token>" (pid first, so lockHolder still reads it);
- * the token is fresh per acquisition. It is created exclusively (a complete temp file hard-linked into
- * place, which fails if the lock exists). A lock whose pid is dead is taken over
- * safely: it is renamed away to a unique name, the renamed file is checked to be the very stale content
- * that was examined (otherwise a racing server's fresh lock was moved: it is linked back and this
- * attempt fails), and only then is the new lock created. release() removes the lock only while it
- * still holds this acquisition's token, so a loser can never delete a winner's lock.
+ * the token is fresh per acquisition. It is created exclusively (placeExclusive: fails if the lock exists).
+ * A lock whose pid is dead is taken over safely: it is renamed away to a unique name, the renamed file is
+ * checked to be the very stale content that was examined (otherwise a racing server's fresh lock was moved:
+ * it is put back and this attempt fails), and only then is the new lock created. An unparseable or empty
+ * lock younger than LOCK_YOUNG_MS counts as live. release() removes the lock only while it still holds this
+ * acquisition's token, so a loser can never delete a winner's lock.
+ *
+ * Acquisition alone cannot rule out every interleaving (three racing servers, or a crash between the rename
+ * and the put-back), so the server also checks `held()` before every workspace write (SPEC §4.2).
  */
-export function acquireLock(workspace: string, hooks: LockHooks = {}): () => void {
+export function acquireLock(workspace: string, hooks: LockHooks = {}): Lock {
   const p = paths(workspace);
   ensureDir(p.dir);
   const token = randomBytes(8).toString('hex');
   const content = `${process.pid} ${token}`;
+  // Looked up at call time, so a test can replace fs.linkSync / fs.renameSync.
+  const link = hooks.link ?? ((a: string, b: string) => fs.linkSync(a, b));
   for (let attempt = 0; attempt < 5; attempt++) {
-    // The full content goes to a private temp file first and is then hard-linked into place: link fails
-    // with EEXIST like O_EXCL, and the lock is never visible empty (an empty lock would look stale).
-    const tmp = `${p.lock}.new-${process.pid}-${randomBytes(4).toString('hex')}`;
     let won = false;
     try {
-      const fd = fs.openSync(tmp, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY, FILE_MODE);
-      try {
-        fs.writeSync(fd, content);
-        fs.fsyncSync(fd);
-      } finally {
-        fs.closeSync(fd);
-      }
-      fs.linkSync(tmp, p.lock);
+      placeExclusive(p.lock, content, link);
       won = true;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-    } finally {
-      try { fs.unlinkSync(tmp); } catch { /* ignore */ }
     }
     if (won) {
       fsyncDir(p.dir);
       let released = false;
-      return () => {
+      const release = () => {
         if (released) return;
         released = true;
         if (readText(p.lock) === content) try { fs.unlinkSync(p.lock); } catch { /* ignore */ }
       };
+      return Object.assign(release, { content, held: () => !released && readText(p.lock) === content });
     }
     const seen = readText(p.lock);
     if (seen === null) continue; // vanished between open and read: try again
-    const holder = readPidFile(p.lock);
+    const holder = parseLock(seen);
     if (holder !== null && pidAlive(holder)) {
       throw new ShellError('locked', `Another organizer server (pid ${holder}) holds ${p.lock}. Only one writer may run per workspace.`);
     }
-    // Stale (dead pid or unreadable). Move it aside under a unique name; a plain unlink could delete a
-    // lock another server created after we looked.
+    if (holder === null) {
+      let age = Infinity;
+      try { age = Date.now() - fs.statSync(p.lock).mtimeMs; } catch { continue; }
+      if (age < LOCK_YOUNG_MS) {
+        throw new ShellError('locked', `${p.lock} is empty or unreadable and only ${Math.max(0, Math.round(age))} ms old: another server is probably creating it. Only one writer may run per workspace.`);
+      }
+    }
+    // Stale (dead pid, or unreadable and old). Move it aside under a unique name; a plain unlink could
+    // delete a lock another server created after we looked.
     hooks.afterStaleCheck?.(seen);
     const aside = `${p.lock}.stale-${process.pid}-${randomBytes(4).toString('hex')}`;
     try {
@@ -350,7 +402,7 @@ export function acquireLock(workspace: string, hooks: LockHooks = {}): () => voi
     const moved = readText(aside);
     if (moved !== seen) {
       // We moved a lock that was created after our stale check. Put it back without overwriting anything.
-      try { fs.linkSync(aside, p.lock); } catch { /* a third server took the slot; its lock stands */ }
+      if (moved !== null) try { placeExclusive(p.lock, moved, link); } catch { /* a third server took the slot; its lock stands */ }
       try { fs.unlinkSync(aside); } catch { /* ignore */ }
       const now = readPidFile(p.lock);
       throw new ShellError('locked', `Another organizer server${now !== null ? ` (pid ${now})` : ''} took over ${p.lock} first. Only one writer may run per workspace.`);

@@ -1,0 +1,106 @@
+{
+ "url": "http://127.0.0.1:4424/",
+ "workspaceRealpath": "/tmp/claude-1000/s/604217136707/scratchpad/roles/gap/ws-empty",
+ "stateFromServer": {
+  "state": {
+   "schemaVersion": 1,
+   "revision": 0,
+   "nodes": [],
+   "bets": [],
+   "deliverables": [],
+   "entries": []
+  },
+  "spool": 0,
+  "workspace": "/tmp/claude-1000/s/604217136707/scratchpad/roles/gap/ws-empty",
+  "instance": "9f88d7ded63b8fbd"
+ },
+ "domText": "Organizer\nlast update 12:16:41 PM\nrev 0\n0 pending\nMaster plan\n\nNo tree yet. Start one tree-manager session, paste this prompt, then paste your rant.\n\nCopy tree-manager seed prompt\nBets\nActive\nClosed\nAll\n\nNo bets yet.",
+ "counts": {
+  "nodeButtons": 0,
+  "outlineItems": 0,
+  "betItems": 0,
+  "tables": 0,
+  "links": [],
+  "textareas": []
+ },
+ "buttons": [
+  {
+   "i": 0,
+   "text": "Copy tree-manager seed prompt",
+   "disabled": false,
+   "aria": null,
+   "title": "",
+   "cls": "",
+   "domChanged": true,
+   "clipboardChanged": true,
+   "clipboard": "You are the organizer tree-manager (seed). Workspace: /tmp/claude-1000/s/604217136707/scratchpad/roles/gap/ws-empty\nFirst run: /org-attach tree-manager\nRead state: cd /tmp/claude-1000/s/604217136707/scratchpad/roles/gap/ws-empty && bin/org read (or read /tmp/claude-1000/s/604217136707/scratchpad/roles/gap/ws-empty/.organizer/workspace.json, field \"state\"). Never edit that file.\nWrite: bin/org apply <batch.json> (expectedRevision required; ack each report you reconcile). Pending reports: bin/org pending.\nLoad skills: seed-master-tree, write-problem-node, reconcile-tree, verify-node, narrate-tree.\nTask: the user will paste a long rant. Propose the whole master tree and its story with seed-master-tree and write-problem-node, read it back, and apply only the accepted version. Keep unknowns unknown.",
+   "textAfterClick": "Organizer\nlast update 12:16:41 PM\nrev 0\n0 pending\nMaster plan\n\nNo tree yet. Start one tree-manager session, paste this prompt, then paste your rant.\n\nCopy tree-manager seed prompt\nCopied\nBets\nActive\nClosed\nAll\n\nNo bets yet."
+  },
+  {
+   "i": 1,
+   "text": "Active",
+   "disabled": false,
+   "aria": null,
+   "title": "",
+   "cls": "on",
+   "domChanged": false,
+   "clipboardChanged": false,
+   "clipboard": "__sentinel__",
+   "textAfterClick": "Organizer\nlast update 12:16:41 PM\nrev 0\n0 pending\nMaster plan\n\nNo tree yet. Start one tree-manager session, paste this prompt, then paste your rant.\n\nCopy tree-manager seed prompt\nCopied\nBets\nActive\nClosed\nAll\n\nNo bets yet.",
+   "note": "Active was already selected (class on) on load, so a first click changes nothing. See filterRetest."
+  },
+  {
+   "i": 2,
+   "text": "Closed",
+   "disabled": false,
+   "aria": null,
+   "title": "",
+   "cls": "",
+   "domChanged": true,
+   "clipboardChanged": false,
+   "clipboard": "__sentinel__",
+   "textAfterClick": "Organizer\nlast update 12:16:42 PM\nrev 0\n0 pending\nMaster plan\n\nNo tree yet. Start one tree-manager session, paste this prompt, then paste your rant.\n\nCopy tree-manager seed prompt\nCopied\nBets\nActive\nClosed\nAll\n\nNo bets yet."
+  },
+  {
+   "i": 3,
+   "text": "All",
+   "disabled": false,
+   "aria": null,
+   "title": "",
+   "cls": "",
+   "domChanged": true,
+   "clipboardChanged": false,
+   "clipboard": "__sentinel__",
+   "textAfterClick": "Organizer\nlast update 12:16:42 PM\nrev 0\n0 pending\nMaster plan\n\nNo tree yet. Start one tree-manager session, paste this prompt, then paste your rant.\n\nCopy tree-manager seed prompt\nCopied\nBets\nActive\nClosed\nAll\n\nNo bets yet."
+  }
+ ],
+ "otherControls": [],
+ "prompt": "You are the organizer tree-manager (seed). Workspace: /tmp/claude-1000/s/604217136707/scratchpad/roles/gap/ws-empty\nFirst run: /org-attach tree-manager\nRead state: cd /tmp/claude-1000/s/604217136707/scratchpad/roles/gap/ws-empty && bin/org read (or read /tmp/claude-1000/s/604217136707/scratchpad/roles/gap/ws-empty/.organizer/workspace.json, field \"state\"). Never edit that file.\nWrite: bin/org apply <batch.json> (expectedRevision required; ack each report you reconcile). Pending reports: bin/org pending.\nLoad skills: seed-master-tree, write-problem-node, reconcile-tree, verify-node, narrate-tree.\nTask: the user will paste a long rant. Propose the whole master tree and its story with seed-master-tree and write-problem-node, read it back, and apply only the accepted version. Keep unknowns unknown.",
+ "pathsInPrompt": [
+  "/tmp/claude-1000/s/604217136707/scratchpad/roles/gap/ws-empty",
+  "/tmp/claude-1000/s/604217136707/scratchpad/roles/gap/ws-empty/"
+ ],
+ "promptHasRealpath": true,
+ "promptHasPlaceholder": false,
+ "console": [],
+ "promptHasPlaceholderNote": "Recomputed against WORKSPACE_PLACEHOLDER = \"<workspace>\" (src/ui/App.tsx:30). The first run used a case-insensitive regex that matched \"Workspace:\"; that was a false positive.",
+ "filterRetest": {
+  "initial": [
+   "Active"
+  ],
+  "afterClosed": [
+   "Closed"
+  ],
+  "afterAll": [
+   "All"
+  ],
+  "afterActive": [
+   "Active"
+  ],
+  "emptyTextEachTime": "No bets yet."
+ },
+ "absolutePathCommandCheck": {
+  "relative": "cd <ws-empty> && bin/org read -> no such file or directory: bin/org (exit 127)",
+  "absolute": "cd <ws-empty> && /home/ubuntu/code/org-prototype/product-updates/agent/projects/organizer-v3/bin/org read -> state JSON (exit 0)"
+ }
+}

@@ -46,7 +46,7 @@ describe('fixture-roles: recorded outputs parse against the contract', () => {
   const reports = allFiles.filter(f => /^(bm-|rv-results|rv-review|unsubmitted-plan-patch)|context-report/.test(basename(f)));
 
   it('every batch file parses as ApplyRequest once the actor is added in memory', () => {
-    expect(batches.map(f => basename(f)).sort()).toEqual(['rant-seed-batch.v1.json', 'rant-seed-batch.v2.json', 'rant2-seed-batch.json', 'sat-reconcile-batch.v1.json']);
+    expect(batches.map(f => basename(f)).sort()).toEqual(['gap-output-check-batch.json', 'rant-seed-batch.v1.json', 'rant-seed-batch.v2.json', 'rant2-seed-batch.json', 'sat-reconcile-batch.v1.json']);
     for (const f of batches) {
       const raw = read(f);
       expect('actor' in raw, `${f} must not carry an actor`).toBe(false);

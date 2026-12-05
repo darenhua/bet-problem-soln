@@ -42,7 +42,7 @@ Files are created with mode 0600 and the directory 0700.
 | `org prompt <role> [--purpose p] [--node id] [--bet id] [--deliverable id]` | `renderStartPrompt` | `{ prompt }` (with `--text`, raw text) |
 | `org attach <role> [betId] [deliverableId] --session <sid> [--force]` | write the binding; a second tree-manager needs `--force` | `{ binding, replaced? }` |
 | `org binding --session <sid>` / `org binding --role tree-manager` | look up a binding | `Binding \| null` |
-| `org submit <report.json\|-> [--scope json] [--dedupe key] [--request-id id]` | one `submit` command as the bound actor; replays a non-empty spool first; if the server is unreachable or answers 5xx, spool it | `{ entryId?, revision?, replayed?, spooled: boolean, requestId }` |
+| `org submit <report.json\|-> [--scope json] [--dedupe key] [--request-id id]` | one `submit` command as the bound actor; replays a non-empty spool first; if the server is unreachable or answers 5xx, spool it | `{ entryId?, revision?, replayed?, deduped?, spooled: boolean, requestId, reason?, spoolReplayed?, spoolRemaining?, spoolEntryIds?, spoolErrors? }` (see "submit order") |
 | `org apply <batch.json\|->` | an ApplyRequest without `actor` (actor = binding); needs the server | `ApplyResult & { replayed }` |
 | `org sync` | replay the spool through the server, oldest first (by `seq`); delete each file only after a 200; a 4xx moves it to `pending/rejected/` | `{ replayed, remaining, errors }` |
 
@@ -54,15 +54,44 @@ submit of the same report is idempotent. Default scope: the binding's `betId` / 
 
 ## Messenger mod ↔ CLI
 
-The mod (plugin/) never imports Node modules. It runs the CLI with `$.process.run(["<repo>/bin/org", ...])`
-using the workspace path stored at attach time, and passes `--session <its session id>` on every call.
+The mod (plugin/) never imports Node modules. It runs the CLI with `$.process.run(["<repo>/bin/org", ..., "--workspace", <ws>])`
+using the CLI path and workspace stored at attach time.
+
+- `--session <its session id>` goes only on the calls whose command reads it: `org attach` and `org submit`.
+  `org read`, `org pending`, `org sync` and `org binding --role tree-manager` get none (the CLI refuses flags a
+  command does not read). `org pending` is workspace-wide by design: the tree manager reconciles every report.
 - `/org-attach <role> [bet] [deliverable]` → `org attach … --session <sid>`.
 - Ticket transition → `org submit - --dedupe <ticket-id>:<prev-state-id>:<cur-state-id>:<updatedAt>` with a
   `ticket_state` report on stdin; a create (`save_issue` without `id`) → a `context` report whose text names the
   new ticket and whose `refs` hold `{ label: <identifier>, uri: <url> }`.
-- After any successful `org submit` (its own or one the agent ran through Bash), it reads the tree manager's
-  binding (`org binding --role tree-manager`) and sends
+- Wakes go to the tree manager's binding (`org binding --role tree-manager`) through `$.session.send`, at most one
+  per submit, never to the session itself. The single-report wake text is
   `Organizer report <entryId> persisted (bet <b>, deliverable <d>, kind <k>). Read pending reports and reconcile using your skills.`
+  The pending wake (from `org pending`) is that text for one pending report, or
+  `Organizer: <n> reports are pending (oldest <id>). Read pending reports and reconcile using your skills.` for several;
+  nothing is sent when nothing is pending.
+- A submit's wake, for the mod's own submits and for an `org submit` the agent ran through Bash:
+  - a new entry (not `replayed`, not `deduped`, not `spooled`) → the single-report wake. For the mod's own submit
+    the kind is the report it sent and the scope its binding; for a Bash submit the kind, bet and deliverable come
+    from the persisted entry (`org read`), falling back to a kind visible in the command (else `unknown`) and the
+    binding when the read fails;
+  - a `replayed`, `deduped` or `spooled` entry → no wake;
+  - the output (or, on exit 1, the error details) shows `spoolReplayed > 0` → instead, one pending wake: the
+    replay-first persisted older reports even when the live report was then spooled or rejected;
+  - a Bash submit that failed with no readable `{ "error": … }` in its output → the pending wake (the replay may
+    have persisted reports the mod cannot see). The Bash error result has no typed stderr; the mod reads the CLI's
+    error JSON from the result `text`, which holds what the command printed.
+- Submits the mod makes inside `/org-sync` never wake individually. `/org-sync` runs `org sync`, records changed
+  states of the bound deliverable's tickets (skipping dedupe keys the workspace already holds), then sends one
+  pending wake. For a tree-manager session it asks the session to reconcile pending reports instead.
+- Notes (one line each, added to the tool result's `context`; the original result is always kept):
+  - spooled: says why, from `reason`: "the local server was unreachable" or "the local server answered an error
+    (server error <status>: …)", then `spooled (<requestId>); run /org-sync once it is up.`; it adds
+    "<n> older spooled report(s) were persisted first." when `spoolReplayed > 0`, else "The tree manager was not woken.";
+  - any spool item the replay moved to `pending/rejected/` (`spoolErrors[]` items with `rejected`; the 5xx item
+    that stopped a replay stays queued and is not counted) → "<k> older spooled report(s) were rejected by the
+    server and moved to pending/rejected/ (<code>: <message>)", on its own line or inside the spooled / failed note;
+  - a failed submit after a replay → the failure plus the same spool facts; `/org-sync`'s summary counts rejected items.
 
 ## Ticket transition dedupe
 
@@ -84,8 +113,9 @@ a timestamp it drops it only if the newest `ticket_state` report for that ticket
 - `apply` rejects a batch carrying `actor`; requestId from `--request-id`, then the batch, then `apply-<digest>`.
 - Errors everywhere: `{ error: { code, message, details } }`. HTTP also uses 403 traversal, 405 method, 413 too
   large (code `too_large`), 500 internal (nothing persisted), 503 UI not built.
-- The workspace is normally the organizer repo itself (`.organizer/` is git-ignored there), so prompts use
-  `cd <workspace> && bin/org …`. Fixture workspaces elsewhere pass `--workspace` or `ORG_WORKSPACE`.
+- The workspace may be the organizer repo itself (`.organizer/` is git-ignored there) or any directory made with
+  `org init --workspace <dir>`. Prompts therefore name the CLI by its absolute path and the workspace by flag:
+  `<orgBin> <command> --workspace <ws>` (see "Additions recorded after the second review").
 - `ApplyResult` may add `deduped: ID[]` (existing report ids a submit matched) and `labels: { "$name": ID }`;
   `org submit` prints `deduped: boolean`. The mod wakes the manager only for a new, non-replayed, non-deduped entry.
 - Batch labels: `entry.add` and `run.freeze` accept `as: "$name"`; a later string in the same batch that is exactly
@@ -130,3 +160,35 @@ a timestamp it drops it only if the newest `ticket_state` report for that ticket
   server's fresh lock was moved instead, it is linked back and this start fails `locked`), then the new lock is
   created exclusively (the full content is written to a temp file and hard-linked into place, so the lock is never
   visible empty). A server removes the lock only while it still holds its own token.
+
+## Additions recorded after the second review (2026-12-05); these supersede the lines above where they differ
+
+- Strict flags: every command refuses a flag it does not read with exit 1 and
+  `{ "error": { "code": "invalid", "message": "unknown flag --<x> for <cmd>", "details": [] } }`, checked before the
+  workspace is resolved. Global: `--workspace`, `--help`. Per command: `serve --port`; `prompt --purpose --node --bet
+  --deliverable --text`; `attach --session --force`; `binding --session --role`; `submit --session --as --scope
+  --dedupe --request-id`; `apply --session --as --request-id`; `recover --force`; `init`, `read`, `pending`, `sync`
+  take none. A value flag without a value is still `--<x> needs a value`.
+- Replay-first never hides what it did. Whenever the spool was non-empty, `submit`'s output carries
+  `spoolReplayed`, `spoolRemaining`, `spoolEntryIds` (the entry ids the replay's 200s returned) and, when any item
+  failed, `spoolErrors` (items shaped like `sync`'s `errors[]`; rejected ones have `rejected`, a 5xx one that
+  stopped the replay has none). When the live report then gets a 4xx (exit 1, not spooled) or cannot be spooled
+  (`spool_failed`), the error's `details` (string[]) keep the server's details and add `spoolReplayed: <n>`,
+  `spoolRemaining: <n>`, `spoolEntryIds: <JSON array>` and, when any, `spoolErrors: <JSON array>`.
+- Write-time single writer: before every workspace write the server checks that `server.lock` still holds exactly
+  its own `"<pid> <token>"` (re-checked once after 100 ms, so a racing takeover's rename-and-put-back is not
+  fatal). If not, the apply is answered `500 { error: { code: "lock_lost", … } }`, nothing is persisted, and
+  `org serve` logs and exits 1 (it removes its own `server.json`, never the lock). Replayed applies write nothing
+  and still answer. This covers what acquisition cannot: three servers racing for one stale lock, or a crash
+  between a takeover's rename and its put-back.
+- Lock creation without hard links: when `link(2)` fails with `EPERM`, `ENOTSUP`/`EOPNOTSUPP`, `EXDEV` or `ENOSYS`,
+  the lock is created with `O_EXCL` directly and the full content written and fsynced. An empty or unparseable
+  lock (not `"<pid> <16 hex>"` or a bare `"<pid>"`) younger than 10 s is live (`locked`); an older one is stale.
+- Prompts: `PromptInput` adds `orgBin?: string`, the absolute path of `bin/org`; prompts use
+  `<orgBin> <command> --workspace <ws>` (paths with unsafe characters single-quoted) and fall back to `bin/org`
+  when it is absent. `org prompt` passes its own `bin/org`. `GET /state`'s 200 body adds `orgBin: <absolute path>`;
+  the UI passes it to `renderStartPrompt` and, against an older server without it, falls back to `bin/org`.
+- Review evidence must belong to the bet: a `supported` or `rejected` `Bet.review` must cite at least one strong
+  evidence entry of this bet: a run whose snapshot names it, an observation whose run does, or a `results` /
+  `review` / `prototype_review` report scoped to it (scope `betId`, or a deliverable of it). Another bet's evidence
+  may be cited beside it but never decides the verdict. Node promotion has no such rule (the skills own it).

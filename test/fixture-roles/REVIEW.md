@@ -28,11 +28,11 @@ The execution inputs were written as `fixture-ex`: a ticket_state report for FIX
 | Two sessions report same discovery | Pass: E-0b88cd5d and E-8918c8a7 merged into one node (P1-READER), with no duplicate branch | sat reconcile batch |
 | User says wrong decomposition | Pass: reader context placed under P1, not P2; other branches and evidence untouched | sat reconcile batch, E-90bf7c33 |
 | Done ticket, no user run | Pass: FIXTURE-301 acked `recorded`, no stage change | sat reconcile batch |
-| Internal output check succeeds, parent fails | Mechanical half only: core tests (internal output-check path) and example 04 replay; **no role run** | src/core/core.test.ts |
+| Internal output check succeeds, parent fails | Pass (gaps/gap-output-check.md): an internal run on B-CRIT with two passing output checks moved C1 open → prototyped and nothing else. S1, P3 and G1 stayed framed and B-SAT's review is byte-identical. B-CRIT's own review is inconclusive, because its criterion needs the user as judge | gaps/, core.test.ts |
 | Overlapping concurrent bets | Pass: B-CRIT committed beside B-SAT/B-QUEST/B-STORY; none overwritten or closed; no artifact adopted without a real file | final-state.json |
 | Results with unmeasured metrics / mixed feedback | Pass: nulls, provenance, operator interpretation kept apart from participant words, CTA and bug captured | rv-results.json |
 | Review with encouraging one-person result | Pass: inconclusive, no stage moves, next-bet context actionable | rv-review.json |
-| Tree diff after unrelated edit | Diff half: selectDiff/selectBetDiff tests, rendered in the UI (UI-CHECK.md); the communication-draft half: **no role run** | src/core/select.test.ts |
+| Tree diff after unrelated edit | Pass (gaps/gap-narrate*.md): an unrelated context edit on P4, then a narrate-tree draft. All 32 ids it cites trace to selectDiff, and the P4 edit is labelled unrelated to B-SAT | gaps/, src/core/select.test.ts |
 
 ## Skill and example fixes made from these runs
 
@@ -52,3 +52,5 @@ Every ambiguity a role agent reported was fixed with a heading-level wording cha
 - An inconclusive review that does not close the bet sets phase `review`.
 
 Automated regression over these recorded outputs: `test/fixture-roles.test.ts` (13 tests). The outcome-bet run also fixed shape-bet: exactly four rows, and an unset baseline is written as open.
+
+Gap runs (gaps/): F6 and F10 above, plus the empty-workspace page (UI-CHECK.md). They found two issues, both fixed afterwards: the copied prompts' `bin/org` was relative, and a review could cite only another bet's evidence.

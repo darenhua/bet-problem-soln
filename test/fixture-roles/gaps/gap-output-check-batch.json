@@ -1,0 +1,277 @@
+{
+ "expectedRevision": 14,
+ "requestId": "gap-b-verify-C1",
+ "commands": [
+  {
+   "type": "entry.add",
+   "scope": {
+    "rootId": "G1",
+    "betId": "B-CRIT"
+   },
+   "as": "$oc_flags",
+   "data": {
+    "kind": "observation",
+    "runId": "E-635d29a7",
+    "value": {
+     "kind": "output_check",
+     "text": "Criterion assessor for CR-ACRO matched the predeclared expected flags on 4 of 4 fixture drafts (FX-1 TLC, FX-3 HOA flagged; FX-2, FX-4 none), and every flag names the criterion id, offset and quoted passage, so each assessment is attributable to the criterion.",
+     "passed": true
+    },
+    "provenance": "measured",
+    "sourceExcerpt": "\"drafts\": 4, \"matched\": 4, \"attributable\": true ... \"passed\": true",
+    "refs": [
+     {
+      "label": "assessor script",
+      "uri": "file:///tmp/claude-1000/s/604217136707/scratchpad/roles/gap/c1check/assess.mjs",
+      "version": "sha256:456d6dffdfe5710f45f96a85027bf558e1da9adbaaa132e711fd5b0eebe54892"
+     },
+     {
+      "label": "fixtures with expected flags",
+      "uri": "file:///tmp/claude-1000/s/604217136707/scratchpad/roles/gap/c1check/fixtures.json",
+      "version": "sha256:88c37aeb70192ab6c40f3da98be8fc63f02f30ecc6a590dbc5e45d1ad7719f92"
+     },
+     {
+      "label": "run output",
+      "uri": "file:///tmp/claude-1000/s/604217136707/scratchpad/roles/gap/c1check/run1.json"
+     }
+    ]
+   }
+  },
+  {
+   "type": "entry.add",
+   "scope": {
+    "rootId": "G1",
+    "betId": "B-CRIT"
+   },
+   "as": "$oc_repeat",
+   "data": {
+    "kind": "observation",
+    "runId": "E-635d29a7",
+    "value": {
+     "kind": "output_check",
+     "text": "Repeatability: two runs on the same fixtures gave byte-identical output.",
+     "passed": true
+    },
+    "provenance": "measured",
+    "sourceExcerpt": "cmp run1.json run2.json -> identical; outputSha256 4a22fa51...eac7",
+    "refs": [
+     {
+      "label": "run output 1",
+      "uri": "file:///tmp/claude-1000/s/604217136707/scratchpad/roles/gap/c1check/run1.json"
+     },
+     {
+      "label": "run output 2",
+      "uri": "file:///tmp/claude-1000/s/604217136707/scratchpad/roles/gap/c1check/run2.json"
+     }
+    ]
+   }
+  },
+  {
+   "type": "entry.add",
+   "scope": {
+    "rootId": "G1",
+    "betId": "B-CRIT"
+   },
+   "as": "$flaws",
+   "data": {
+    "kind": "observation",
+    "runId": "E-635d29a7",
+    "value": {
+     "kind": "other",
+     "text": "Run flaws: the fixtures and expected flags were written by the team for this run, not agreed with the user, and C1's verification scope is 'Not yet specified'. One mechanical criterion only (acronym defined at first use), not a criterion derived from the user's margin notes. This run does not test B-CRIT's frozen success criterion, which needs the user as judge."
+    },
+    "provenance": "self_review",
+    "sourceExcerpt": "fixtures.json note: 'FICTIONAL fixtures written by the gap run for an internal check of C1. Not agreed with the user.'",
+    "refs": []
+   }
+  },
+  {
+   "type": "entry.add",
+   "scope": {
+    "rootId": "G1",
+    "betId": "B-CRIT"
+   },
+   "as": "$m1",
+   "data": {
+    "kind": "observation",
+    "runId": "E-635d29a7",
+    "value": {
+     "kind": "metric",
+     "metricId": "CRIT-M1",
+     "value": null,
+     "baselineValue": null,
+     "note": "Not measured: no criteria were proposed to the user in this internal run."
+    },
+    "provenance": "unknown",
+    "sourceExcerpt": "nothing was shown to the user",
+    "refs": []
+   }
+  },
+  {
+   "type": "entry.add",
+   "scope": {
+    "rootId": "G1",
+    "betId": "B-CRIT"
+   },
+   "as": "$m2",
+   "data": {
+    "kind": "observation",
+    "runId": "E-635d29a7",
+    "value": {
+     "kind": "metric",
+     "metricId": "CRIT-M2",
+     "value": null,
+     "baselineValue": null,
+     "note": "Not measured: draft B and the user's notes were not used."
+    },
+    "provenance": "unknown",
+    "sourceExcerpt": "draft B was not used",
+    "refs": []
+   }
+  },
+  {
+   "type": "entry.add",
+   "scope": {
+    "rootId": "G1",
+    "betId": "B-CRIT"
+   },
+   "as": "$m3",
+   "data": {
+    "kind": "observation",
+    "runId": "E-635d29a7",
+    "value": {
+     "kind": "metric",
+     "metricId": "CRIT-M3",
+     "value": null,
+     "baselineValue": null,
+     "note": "Not measured by the user. On fixtures the assessor raised no flag outside the expected ones, but that is the team's fixture, not the user's judgment."
+    },
+    "provenance": "unknown",
+    "sourceExcerpt": "matched 4 of 4; no user judgment",
+    "refs": []
+   }
+  },
+  {
+   "type": "bet.put",
+   "value": {
+    "id": "B-CRIT",
+    "rootId": "G1",
+    "targetNodeId": "P3",
+    "scopeNodeIds": [
+     "P3"
+    ],
+    "title": "Turn one round of feedback into accepted, reusable criteria",
+    "hypothesis": "The user's margin notes on one draft can be condensed into two or three written criteria that he accepts as stating what he meant, and those criteria flag the same kinds of problem he marked by hand on a second, different draft.",
+    "protocol": {
+     "task": "Use draft A (the user's old draft with margin notes): propose 2–3 written criteria from its notes only, without looking at draft B. The user accepts, edits or rejects each one. Then apply only the accepted criteria to draft B with its margin notes hidden, list each passage a criterion flags, and compare the list with the user's own notes on draft B. The user judges every match. How the criteria are applied to draft B is open; record whichever way is used.",
+     "baseline": "The user's own margin notes on draft B, made before this bet, are the reference for what problems exist there. No generic-assistant comparison: that belongs to B-SAT.",
+     "successCriterion": "Provisional, internal evidence only, with the user as judge: at least two criteria are accepted as written or with minor wording edits, and at least one accepted criterion flags a passage in draft B that the user confirms is the same problem as one of his own notes there. False flags are counted and reported, not hidden. No claim about peers, effort or writing quality.",
+     "questions": [
+      {
+       "id": "CRIT-Q1",
+       "text": "For each proposed criterion: would you accept this as written? If not, what would you change, and why?"
+      },
+      {
+       "id": "CRIT-Q2",
+       "text": "For each flag on draft B: is this the same problem as one of your notes, a different real problem, or not a problem?"
+      },
+      {
+       "id": "CRIT-Q3",
+       "text": "Which of your draft B notes did no criterion catch, and why not?"
+      }
+     ],
+     "metrics": [
+      {
+       "id": "CRIT-M1",
+       "name": "Criteria accepted",
+       "unit": "count of proposed",
+       "method": "Count criteria the user accepts as written or with minor edits, out of the number proposed.",
+       "criterion": "At least 2."
+      },
+      {
+       "id": "CRIT-M2",
+       "name": "Draft B notes caught",
+       "unit": "count of draft B notes",
+       "method": "Count the user's draft B margin notes that he judges were matched by a criterion flag.",
+       "criterion": "At least 1; report the total number of notes."
+      },
+      {
+       "id": "CRIT-M3",
+       "name": "False flags",
+       "unit": "count",
+       "method": "Count flags the user judges are not a problem.",
+       "criterion": "Reported; no threshold set yet."
+      }
+     ]
+    },
+    "dueAt": null,
+    "phase": "explore",
+    "planVersion": 1,
+    "startSeq": 9,
+    "nextAction": "Get the two drafts with margin notes from the user, and agree which is draft A and which is draft B before proposing any criteria.",
+    "review": {
+     "verdict": "inconclusive",
+     "summary": "Output check: passed. In internal run E-635d29a7 a deterministic assessor applied one written criterion (CR-ACRO) to four fixture drafts and matched the predeclared expected flags on all four, with every flag attributable to the criterion, and gave identical output on a repeat run (results report E-71f724fa). That shows the criterion-application step in B-CRIT's protocol can be done mechanically and checked (C1). B-CRIT's hypothesis is not tested: no criteria were derived from the user's margin notes, he accepted nothing, and draft B was not compared with his notes, so against the frozen success criterion (user as judge) the bet is inconclusive.",
+     "limitations": "Internal run only, no person. Fixtures and expected flags were written by the team for this run and were not agreed with the user; C1's verification scope is still 'Not yet specified'. One mechanical criterion (acronym defined at first use), not one of the user's criteria. CRIT-M1..M3 null; CRIT-Q1..Q3 not asked. Plan v1 was frozen while plan_patch E-14783bfd is pending, so the reader-context protocol changes are not in this run. Recommended tree changes: C1 open -> prototyped, citing the two output_check observations the tree manager materializes from E-71f724fa, with context saying the fixtures were the team's and not agreed; keep C1's criterion and scope as they are. No change to S1 (this run did not test retention or retrieval across revisions), P3, G1 or any other node. B-SAT and its review unchanged: an output check on a support bet is not evidence for B-SAT's outcome.",
+     "evidenceIds": [
+      "E-71f724fa",
+      "E-635d29a7",
+      "$oc_flags",
+      "$oc_repeat",
+      "$flaws"
+     ],
+     "nextBetContext": "Read B-CRIT (plan v1), internal run E-635d29a7 and results report E-71f724fa. Found: the criterion-application step works mechanically on four team-written fixtures for one acronym criterion, attributable and repeatable. Remaining question for B-CRIT is unchanged: will the user accept 2-3 criteria derived from his draft A notes, and do they catch his own draft B notes? Next: reconcile plan_patch E-14783bfd, agree C1's fixtures and verification scope with the user, then run the user session as the frozen protocol describes. Do not count this check toward P3 or G1."
+    },
+    "kind": "output",
+    "outputGoal": "A short criteria sheet derived from draft A's margin notes, accepted or edited by the user, plus a comparison of what those criteria flag on draft B against the user's own margin notes on draft B.",
+    "supportsDeliverableId": "D-FLOW"
+   },
+   "reason": "Store reviewer recommendation E-b32e8985 as B-CRIT.review, text verbatim (verdict inconclusive; output check passed). evidenceIds extended only with observations materialized earlier in this batch from results report E-71f724fa (the two output_check observations and the run-flaws note). Phase stays explore: the user session in the frozen protocol has not happened.",
+   "sourceIds": [
+    "E-b32e8985",
+    "E-71f724fa",
+    "E-635d29a7"
+   ]
+  },
+  {
+   "type": "node.put",
+   "value": {
+    "id": "C1",
+    "parentId": "S1",
+    "kind": "component",
+    "title": "Assess draft against a criterion",
+    "problem": "A bounded criterion assessment is needed for inspection.",
+    "rationale": "Support feedback-aware evaluation.",
+    "context": "Mechanism not defined by user. Internal run E-635d29a7 (B-CRIT, FICTIONAL gap fixture): a deterministic assessor applied one written criterion (acronym defined at first use) to four team-written fixture drafts, matched the predeclared expected flags on 4/4 with every flag citing criterion, offset and passage, and repeated identically. The fixtures were the team's, not agreed with the user, so the criterion (agree fixtures) is not met and the stage stops at prototyped.",
+    "candidateSolution": "",
+    "dependsOnIds": [],
+    "criterion": "Agree fixtures and verify attributable criterion assessments.",
+    "verificationScope": "Not yet specified.",
+    "stage": "prototyped",
+    "evidenceIds": [
+     "$oc_flags",
+     "$oc_repeat"
+    ]
+   },
+   "reason": "verify-node: an internal output_check run shows a working, attributable criterion assessment on team-written fixtures, so open -> prototyped. Not supported or verified: C1's criterion asks for agreed fixtures and its verification scope is not specified. Criterion and scope unchanged. No change to S1 (retention across revisions not tested), P3 or G1: a child's check never promotes a parent.",
+   "sourceIds": [
+    "$oc_flags",
+    "$oc_repeat",
+    "$flaws",
+    "E-71f724fa"
+   ]
+  },
+  {
+   "type": "ack",
+   "reportId": "E-71f724fa",
+   "disposition": "applied",
+   "summary": "Materialized six observations of internal run E-635d29a7; C1 cites the two output_check observations."
+  },
+  {
+   "type": "ack",
+   "reportId": "E-b32e8985",
+   "disposition": "applied",
+   "summary": "Stored verbatim as B-CRIT.review (inconclusive; output check passed). Applied the recommended tree change (C1 prototyped); P3, G1, S1, B-SAT unchanged."
+  }
+ ]
+}

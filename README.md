@@ -11,6 +11,11 @@ bin/org init                        # creates an empty .organizer/
 bin/org serve                       # single-writer server and UI on http://localhost:4317 (keep it running)
 ```
 
+A workspace elsewhere works too: pass `--workspace <dir>` (or set `ORG_WORKSPACE`) on every command, e.g.
+`/abs/path/to/bin/org init --workspace <dir>`. The CLI refuses flags a command does not read, so a typo such as
+`--worksapce` fails instead of falling back to another workspace. Start prompts (from `bin/org prompt` or the page)
+name the CLI by its absolute path and the workspace by `--workspace`, so they work from any cwd.
+
 Start each role session by hand, with the messenger mod loaded:
 
 ```sh

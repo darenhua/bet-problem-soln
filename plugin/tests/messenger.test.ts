@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import { DRE6_MCP_TEXT, DRE6_TOOL_TEXT } from './dre6'
-import { isOrgSubmitCommand, parseAttachArgs, parseSubmitOutput, pendingWakeText, reportEntries, reportKindInCommand, linkedTickets, wakeText } from '../hooks/messenger-core'
+import { isOrgSubmitCommand, parseAttachArgs, parseSubmitError, parseSubmitOutput, pendingWakeText, reportEntries, reportKindInCommand, linkedTickets, wakeText } from '../hooks/messenger-core'
 
 const SAVE = 'mcp__claude_ai_Linear__save_issue'
 const GET = 'mcp__claude_ai_Linear__get_issue'
@@ -31,6 +31,8 @@ type World = {
   role?: string
   mcp?: 'ok' | 'refuse' | 'error' | 'throw'
   submit?: unknown
+  /** When set, `org submit` exits 1 with this on stderr. */
+  submitErr?: string
   manager?: unknown
   mcpText?: string
   entries?: unknown[]
@@ -47,6 +49,7 @@ function world(on: On, w: World) {
   const runs: { argv: readonly string[]; stdin?: string }[] = []
   on('process.run', (_, e) => {
     runs.push({ argv: e.argv, stdin: e.init?.stdin })
+    if (e.argv[1] === 'submit' && w.submitErr !== undefined) return { value: { exitCode: 1, stdout: '', stderr: w.submitErr, isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv[1] === 'submit') return ok(w.submit ?? { entryId: 'E-1', revision: 4, spooled: false, requestId: 'submit-x' })
     if (e.argv[1] === 'read') return ok({ entries: w.entries ?? [], deliverables: [{ id: 'D1', betId: 'B1', tickets: [{ id: 'DRE-6', url: 'u', title: 't', nodeIds: [] }] }] })
     if (e.argv[1] === 'sync') return ok({ replayed: 1, remaining: 0, errors: [] })
@@ -299,7 +302,7 @@ test('/org-sync replays the spool, reads linked tickets itself and records a cha
   await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
   const r = await $.command.run({ ...RUN, command: 'org-sync', args: '' })
   expect(w.runs.map(x => x.argv[1])).toEqual(['sync', 'read', 'submit', 'pending', 'binding'])
-  expect(w.runs.find(x => x.argv[1] === 'pending')?.argv).toEqual(['/repo/bin/org', 'pending', '--workspace', '/ws', '--session', 'S1'])
+  expect(w.runs.find(x => x.argv[1] === 'pending')?.argv).toEqual(['/repo/bin/org', 'pending', '--workspace', '/ws'])
   expect(w.mcpCalls.map(c => c.args.id)).toEqual(['DRE-6'])
   expect(w.submits()[0]?.argv).toContain(`DRE-6:${PROG}:${CANC}:2026-12-05T11:01:11.171Z`)
   expect(r.text).toMatch(/spool: 1 replayed, 0 remaining; 1 linked ticket\(s\) checked; 1 report\(s\) pending/)
@@ -403,7 +406,7 @@ test('pure helpers', () => {
   expect(parseSubmitOutput('{"error":"x"}')).toBeNull()
   // The real CLI pretty-prints its JSON.
   expect(parseSubmitOutput('$ bin/org submit r.json\n{\n  "entryId": "E-3",\n  "revision": 2,\n  "replayed": false,\n  "spooled": false,\n  "requestId": "submit-1"\n}\n')?.entryId).toBe('E-3')
-  expect(parseSubmitOutput('{\n  "spooled": true,\n  "requestId": "submit-4b2de1655c547f29",\n  "reason": "no server.json (server not running)"\n}')).toEqual({ spooled: true, entryId: undefined, revision: undefined, replayed: undefined, requestId: 'submit-4b2de1655c547f29' })
+  expect(parseSubmitOutput('{\n  "spooled": true,\n  "requestId": "submit-4b2de1655c547f29",\n  "reason": "no server.json (server not running)"\n}')).toEqual({ spooled: true, entryId: undefined, revision: undefined, replayed: undefined, requestId: 'submit-4b2de1655c547f29', reason: 'no server.json (server not running)' })
   expect(reportKindInCommand('org submit r.json')).toBe('unknown')
   expect(reportKindInCommand(`org submit - <<'EOF'\n{"kind":"work","ticketIds":[]}\nEOF`)).toBe('work')
   const state = { deliverables: [
@@ -419,4 +422,132 @@ test('pure helpers', () => {
   expect(reportEntries([reportEntry('E-2', 'review', { betId: 'B2' })])).toEqual([{ entryId: 'E-2', kind: 'review', betId: 'B2' }])
   expect(reportEntries(undefined)).toEqual([])
   expect(pendingWakeText([])).toBeNull()
+})
+
+// ---- replay-first: spooled reports the CLI persisted before the live report (CONTRACTS.md "submit order") ----
+
+const PENDING2 = [reportEntry('E-old', 'ticket_state'), reportEntry('E-new', 'work')]
+const REJECTED = { file: '/ws/.organizer/pending/r1.json', requestId: 'r1', code: 'not_found', message: 'bet B-x does not exist', status: 404, rejected: '/ws/.organizer/pending/rejected/r1.json' }
+/** The CLI's stderr for a live 4xx after a replay (details carry the spool facts). */
+const err4xx = (replayed: number, errors: unknown[] = []) => JSON.stringify({ error: { code: 'not_found', message: 'bet B-x does not exist', details: [
+  `spoolReplayed: ${replayed}`, 'spoolRemaining: 0', `spoolEntryIds: ${JSON.stringify(replayed ? ['E-old'] : [])}`, ...(errors.length ? [`spoolErrors: ${JSON.stringify(errors)}`] : []),
+] } })
+
+test('Bash: a live 4xx after a replay that persisted spooled reports still wakes the manager from `org pending`', async ($, on) => {
+  const stderr = err4xx(1)
+  const w = world(on, { pending: [reportEntry('E-old', 'ticket_state')], tool: () => ({ isError: true, result: `Exit code 1\n${stderr}`, text: `Exit code 1\n${stderr}` }) })
+  const ran = await $.tool.call({ tool: 'Bash', command: 'bin/org --workspace /ws submit bad.json' })
+  expect(ran.isError).toBe(true)
+  expect(w.runs.map(x => x.argv[1])).toEqual(['pending', 'binding'])
+  expect(w.runs[0]?.argv).toEqual(['/repo/bin/org', 'pending', '--workspace', '/ws'])
+  expect(w.sends.map(x => x.text)).toEqual([wakeText('E-old', { betId: 'B1', deliverableId: 'D1' }, 'ticket_state')])
+  expect(ran.context).toEqual([expect.stringMatching(/this submit failed, but its spool replay ran first\. 1 older spooled report\(s\) were persisted first\./)])
+})
+
+test('Bash: a live 4xx with no replay wakes nobody; a rejected spool item is mentioned', async ($, on) => {
+  let stderr = err4xx(0)
+  const w = world(on, { pending: PENDING2, tool: () => ({ isError: true, result: stderr, text: `Exit code 1\n${stderr}` }) })
+  const plain = await $.tool.call({ tool: 'Bash', command: 'bin/org submit bad.json' })
+  expect(plain.context ?? []).toEqual([])
+  stderr = err4xx(0, [REJECTED])
+  const rej = await $.tool.call({ tool: 'Bash', command: 'bin/org submit bad.json' })
+  expect(w.runs).toHaveLength(0)
+  expect(w.sends).toHaveLength(0)
+  expect(rej.context).toEqual([expect.stringMatching(/1 older spooled report\(s\) were rejected by the server and moved to pending\/rejected\/ \(not_found: bet B-x does not exist\)/)])
+})
+
+test('Bash: a failed submit whose output holds no readable error falls back to `org pending`', async ($, on) => {
+  const w = world(on, { pending: PENDING2, tool: () => ({ isError: true, result: undefined, text: 'Exit code 1' }) })
+  await $.tool.call({ tool: 'Bash', command: 'bin/org submit r.json 2>/dev/null' })
+  expect(w.runs.map(x => x.argv[1])).toEqual(['pending', 'binding'])
+  expect(w.sends.map(x => x.text)).toEqual(['Organizer: 2 reports are pending (oldest E-old). Read pending reports and reconcile using your skills.'])
+  // Nothing pending: nobody is woken.
+  w.w.pending = []
+  await $.tool.call({ tool: 'Bash', command: 'bin/org submit r.json 2>/dev/null' })
+  expect(w.sends).toHaveLength(1)
+})
+
+test('Bash: a replay stopped by a 5xx says "server error", not "unreachable", and wakes for the persisted ones', async ($, on) => {
+  const out = JSON.stringify({ spooled: true, requestId: 'submit-z', reason: 'server error 500: disk full', spoolReplayed: 1, spoolRemaining: 2, spoolEntryIds: ['E-old'],
+    spoolErrors: [{ file: 'f', requestId: 'q', code: 'internal', message: 'disk full', status: 500 }] }, null, 2)
+  const w = world(on, { pending: [reportEntry('E-old', 'ticket_state')], tool: () => ({ result: { stdout: out }, text: out }) })
+  const ran = await $.tool.call({ tool: 'Bash', command: 'bin/org submit r.json' })
+  expect(w.sends.map(x => x.text)).toEqual([wakeText('E-old', { betId: 'B1', deliverableId: 'D1' }, 'ticket_state')])
+  const note = ran.context?.[0] ?? ''
+  expect(note).toMatch(/the local server answered an error \(server error 500: disk full\), so the report was spooled \(submit-z\); run \/org-sync/)
+  expect(note).toMatch(/1 older spooled report\(s\) were persisted first\./)
+  expect(note).not.toMatch(/unreachable|not woken|rejected/) // the 5xx item stays queued; it was not rejected
+})
+
+test('Bash: an unreachable spool with nothing replayed still says unreachable and wakes nobody', async ($, on) => {
+  const out = JSON.stringify({ spooled: true, requestId: 'submit-u', reason: 'ECONNREFUSED: connect', spoolReplayed: 0, spoolRemaining: 3, spoolEntryIds: [] })
+  const w = world(on, { tool: () => ({ result: { stdout: out }, text: out }) })
+  const ran = await $.tool.call({ tool: 'Bash', command: 'bin/org submit r.json' })
+  expect(w.sends).toHaveLength(0)
+  expect(ran.context?.[0]).toMatch(/the local server was unreachable, so the report was spooled \(submit-u\); run \/org-sync once it is up\. The tree manager was not woken\./)
+})
+
+test('Bash: a live report after a replay sends one wake from `org pending`, and names rejected spool items', async ($, on) => {
+  const out = JSON.stringify({ entryId: 'E-new', revision: 9, replayed: false, deduped: false, spooled: false, requestId: 'submit-n', spoolReplayed: 1, spoolRemaining: 0,
+    spoolEntryIds: ['E-old'], spoolErrors: [REJECTED] })
+  const w = world(on, { pending: PENDING2, tool: () => ({ result: { stdout: out }, text: out }) })
+  const ran = await $.tool.call({ tool: 'Bash', command: 'bin/org submit r.json' })
+  expect(w.runs.map(x => x.argv[1])).toEqual(['pending', 'binding'])
+  expect(w.sends.map(x => x.text)).toEqual(['Organizer: 2 reports are pending (oldest E-old). Read pending reports and reconcile using your skills.'])
+  expect(ran.context).toEqual([expect.stringMatching(/^Organizer: 1 older spooled report\(s\) were rejected by the server/)])
+})
+
+test("the mod's own submit: a live 4xx after a replay wakes from `org pending`; inside /org-sync it does not", async ($, on) => {
+  const w = world(on, { submitErr: err4xx(1, [REJECTED]), pending: [reportEntry('E-old', 'ticket_state')], tool: () => ({ result: {}, text: SAVE_CREATE_TEXT }) })
+  const ran = await $.tool.call({ tool: SAVE, team: 'DRE', title: 'x' })
+  expect(w.sends.map(x => x.text)).toEqual([wakeText('E-old', { betId: 'B1', deliverableId: 'D1' }, 'ticket_state')])
+  const note = ran.context?.[0] ?? ''
+  expect(note).toMatch(/could not record the context report \(bet B-x does not exist\)/)
+  expect(note).toMatch(/1 older spooled report\(s\) were persisted first\. 1 older spooled report\(s\) were rejected/)
+})
+
+test("the mod's own submit spooled behind a 5xx-stopped replay: reason in the note, one pending wake", async ($, on) => {
+  const w = world(on, {
+    submit: { spooled: true, requestId: 'submit-s', reason: 'server error 503: busy', spoolReplayed: 2, spoolRemaining: 1, spoolEntryIds: ['E-a', 'E-b'] },
+    pending: [reportEntry('E-a', 'context'), reportEntry('E-b', 'context')],
+    tool: () => ({ result: {}, text: SAVE_CANCEL_TEXT }),
+  })
+  const ran = await $.tool.call({ tool: SAVE, id: 'DRE-6', state: 'Canceled' })
+  expect(w.sends.map(x => x.text)).toEqual(['Organizer: 2 reports are pending (oldest E-a). Read pending reports and reconcile using your skills.'])
+  expect(ran.context?.[0]).toMatch(/answered an error \(server error 503: busy\), so the report was spooled \(submit-s\); run \/org-sync once it is up\. 2 older spooled report\(s\) were persisted first\.$/)
+})
+
+test('isOrgSubmitCommand: global flags before the command, quoted paths, and lookalikes', () => {
+  expect(isOrgSubmitCommand('bin/org --workspace /w submit r.json')).toBe(true)
+  expect(isOrgSubmitCommand('bin/org --workspace=/w submit r.json')).toBe(true)
+  expect(isOrgSubmitCommand('bin/org --workspace "/a b" submit -')).toBe(true)
+  expect(isOrgSubmitCommand('"/repo/bin/org" submit r.json')).toBe(true)
+  expect(isOrgSubmitCommand("'/repo/bin/org' --workspace /w submit r.json")).toBe(true)
+  expect(isOrgSubmitCommand('cd /w && ORG_WORKSPACE=/w bin/org submit -')).toBe(true)
+  expect(isOrgSubmitCommand('(bin/org submit r.json)')).toBe(true)
+  expect(isOrgSubmitCommand('bin/org --help submit')).toBe(true)
+  expect(isOrgSubmitCommand('cd /w&&org submit r.json')).toBe(true)
+  expect(isOrgSubmitCommand('x;bin/org submit r.json')).toBe(true)
+  expect(isOrgSubmitCommand('bin/org --workspace /w read')).toBe(false)
+  expect(isOrgSubmitCommand('bin/org read && echo submit')).toBe(false)
+  expect(isOrgSubmitCommand('bin/org --workspace submit')).toBe(false) // `submit` is the flag's value
+  expect(isOrgSubmitCommand('git commit -m "organize submit"')).toBe(false)
+  expect(isOrgSubmitCommand('bin/organizer submit r.json')).toBe(false)
+})
+
+test('parseSubmitError reads the spool facts from the error details', () => {
+  expect(parseSubmitError(`Exit code 1\n${err4xx(1, [REJECTED])}`)).toEqual({
+    code: 'not_found', message: 'bet B-x does not exist', details: expect.any(Array),
+    spool: { replayed: 1, remaining: 0, entryIds: ['E-old'], errors: [REJECTED] },
+  })
+  expect(parseSubmitError('{"error":{"code":"invalid","message":"unknown flag --x for read","details":[]}}')).toEqual({ code: 'invalid', message: 'unknown flag --x for read', details: [] })
+  expect(parseSubmitError('Exit code 1')).toBeNull()
+})
+
+test('Bash: a submit whose failure is hidden by a pipeline (exit 0) is still read from its error JSON', async ($, on) => {
+  const stderr = err4xx(1)
+  const w = world(on, { pending: [reportEntry('E-old', 'ticket_state')], tool: () => ({ result: { stdout: stderr }, text: `${stderr}\ndone` }) })
+  const ran = await $.tool.call({ tool: 'Bash', command: 'bin/org submit bad.json 2>&1; echo done' })
+  expect(w.sends.map(x => x.text)).toEqual([wakeText('E-old', { betId: 'B1', deliverableId: 'D1' }, 'ticket_state')])
+  expect(ran.context?.[0]).toMatch(/this submit failed, but its spool replay ran first/)
 })

@@ -97,6 +97,24 @@ function isStrongEvidence(e: Entry | undefined): boolean {
   return e.data.kind === 'artifact' || e.data.kind === 'artifact_review' || e.data.kind === 'run' || e.data.kind === 'observation';
 }
 
+/**
+ * Whether an evidence entry belongs to bet `betId`: a run frozen for it, an observation of one of its runs,
+ * or a results / review / prototype_review report scoped to it (by betId, or by one of its deliverables).
+ */
+function isBetEvidence(ix: Index, e: Entry | undefined, betId: ID): boolean {
+  if (!e || !isStrongEvidence(e)) return false;
+  if (e.data.kind === 'run') return e.data.snapshot.betId === betId;
+  if (e.data.kind === 'observation') {
+    const run = ix.entries.get(e.data.runId);
+    return run?.data.kind === 'run' && run.data.snapshot.betId === betId;
+  }
+  if (e.data.kind === 'report') {
+    const scoped = e.scope.betId ?? (e.scope.deliverableId ? ix.deliverables.get(e.scope.deliverableId)?.betId : undefined);
+    return scoped === betId;
+  }
+  return false;
+}
+
 /** The root an entry belongs to, derived from its scope; null when the scope names nothing resolvable. */
 function entryRoot(ix: Index, e: Entry): ID | null {
   const s = e.scope;
@@ -203,6 +221,8 @@ export function validate(state: State): string[] {
       }
       if (b.review.verdict !== 'inconclusive' && !b.review.evidenceIds.some(id => isStrongEvidence(ix.entries.get(id))))
         errors.push(`bet ${b.id}: a ${b.review.verdict} verdict must cite actual evidence (observations, runs, results)`);
+      else if (b.review.verdict !== 'inconclusive' && !b.review.evidenceIds.some(id => isBetEvidence(ix, ix.entries.get(id), b.id)))
+        errors.push(`bet ${b.id}: a ${b.review.verdict} verdict must cite evidence from this bet (one of its runs, an observation of one, or a results/review/prototype_review report scoped to it); another bet's evidence does not decide it`);
     }
     if (b.phase === 'closed' && !b.review) errors.push(`bet ${b.id}: a closed bet needs a review (verdict may be inconclusive)`);
     const ds = state.deliverables.filter(d => d.betId === b.id);

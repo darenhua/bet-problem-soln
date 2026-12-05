@@ -21,4 +21,6 @@ Found and fixed afterwards: a button's "Copied" status carried over to another b
 
 Not exercised:
 - Execution and sync prompts: every deliverable in the fixture is still "exploring".
-- The empty-workspace page (7.8).
+
+
+Empty workspace (7.8), checked separately (gaps/gap-empty-ui.md): **pass**. The page shows 0 nodes, bets or links, no console errors, and "No tree yet …" with one working copy button for the seed prompt, which carries the real absolute path. The 4 buttons all do something.

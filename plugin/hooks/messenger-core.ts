@@ -62,27 +62,82 @@ export function defaultOrgBin(pluginRoot: string): string {
   return resolvePath(pluginRoot, '../bin/org');
 }
 
-/** Whether a Bash command runs `org submit` (bin/org submit, pnpm org submit, a path ending in /org). */
+const CLI_BOOLEAN_FLAGS = ['--force', '--text', '--help'];
+
+/**
+ * Whether a Bash command runs `org submit`: a word that is `org` or a path ending in `/org` (quoted or not:
+ * bin/org, "/repo/bin/org", pnpm org), then any flags the CLI takes before the command (`--workspace /w`,
+ * `--x=v`, a boolean flag), then `submit`. Flags are walked the way the CLI parses them.
+ */
 export function isOrgSubmitCommand(command: string): boolean {
-  return /(^|[\s;&|(/])org(\s+--?\S+)*\s+submit(\s|$)/.test(command);
+  // Shell operators separate words even without spaces (`cd /w&&org submit`); a quoted operator only
+  // splits a quoted word, which cannot be the CLI anyway.
+  const words = splitWords(command.replace(/(&&|\|\||[;|&()\n])/g, ' $1 '));
+  for (let i = 0; i < words.length; i++) {
+    const w = (words[i] as string).replace(/^\$/, '');
+    if (w !== 'org' && !w.endsWith('/org')) continue;
+    let j = i + 1;
+    while (j < words.length) {
+      const f = words[j] as string;
+      if (!f.startsWith('--')) break;
+      j += f.includes('=') || CLI_BOOLEAN_FLAGS.includes(f) ? 1 : 2;
+    }
+    if (words[j] === 'submit') return true;
+  }
+  return false;
 }
 
-export type SubmitOutput = { entryId?: string; revision?: number; replayed?: boolean; deduped?: boolean; spooled: boolean; requestId?: string };
+/** A spool item that replay-first could not commit (the same shape as `org sync`'s `errors[]` items). */
+export type SpoolError = { file?: string; requestId?: string; code?: string; message?: string; status?: number; rejected?: string };
+
+/** What `org submit` says about the spool it replayed first (present only when the spool was not empty). */
+export type SpoolFacts = { replayed: number; remaining: number; entryIds: string[]; errors: SpoolError[] };
+
+export type SubmitOutput = {
+  entryId?: string; revision?: number; replayed?: boolean; deduped?: boolean; spooled: boolean; requestId?: string;
+  /** Why it was spooled: "server error <status>: …" when the server answered 5xx, else why it was unreachable. */
+  reason?: string;
+  spool?: SpoolFacts;
+};
+
+function spoolErrorsOf(v: unknown): SpoolError[] {
+  return Array.isArray(v) ? v.filter((x): x is SpoolError => typeof x === 'object' && x !== null) : [];
+}
+
+function spoolFactsOf(o: Record<string, unknown>): SpoolFacts | undefined {
+  if (typeof o.spoolReplayed !== 'number') return undefined;
+  return {
+    replayed: o.spoolReplayed,
+    remaining: typeof o.spoolRemaining === 'number' ? o.spoolRemaining : 0,
+    entryIds: Array.isArray(o.spoolEntryIds) ? o.spoolEntryIds.filter((x): x is string => typeof x === 'string') : [],
+    errors: spoolErrorsOf(o.spoolErrors),
+  };
+}
+
+/** JSON objects in a command's output: the whole text and every tail starting at a line that opens with `{`, last first. */
+function jsonCandidates(text: string): Record<string, unknown>[] {
+  const lines = text.split('\n');
+  const candidates = [text.trim()];
+  for (let i = lines.length - 1; i >= 0; i--) if ((lines[i] ?? '').startsWith('{')) candidates.push(lines.slice(i).join('\n').trim());
+  // A line holding one whole object (the CLI prints its error on one line, maybe followed by other output).
+  for (let i = lines.length - 1; i >= 0; i--) if ((lines[i] ?? '').startsWith('{')) candidates.push((lines[i] ?? '').trim());
+  const out: Record<string, unknown>[] = [];
+  for (const c of candidates) {
+    if (!c.startsWith('{')) continue;
+    const v = parseJson(c);
+    if (typeof v === 'object' && v !== null && !Array.isArray(v)) out.push(v as Record<string, unknown>);
+  }
+  return out;
+}
 
 /**
  * Finds the `org submit` stdout JSON (CONTRACTS.md) in a command's output. The CLI pretty-prints, so
  * the candidates are the whole text and every tail that starts at a line opening with `{`, last first.
  */
 export function parseSubmitOutput(text: string): SubmitOutput | null {
-  const lines = text.split('\n')
-  const candidates = [text.trim()]
-  for (let i = lines.length - 1; i >= 0; i--) if ((lines[i] ?? '').startsWith('{')) candidates.push(lines.slice(i).join('\n').trim())
-  for (const c of candidates) {
-    if (!c.startsWith('{')) continue
-    const v = parseJson(c)
-    if (typeof v !== 'object' || v === null || Array.isArray(v)) continue
-    const o = v as Record<string, unknown>
-    if (typeof o.spooled !== 'boolean') continue
+  for (const o of jsonCandidates(text)) {
+    if (typeof o.spooled !== 'boolean') continue;
+    const spool = spoolFactsOf(o);
     return {
       spooled: o.spooled,
       entryId: typeof o.entryId === 'string' ? o.entryId : undefined,
@@ -90,9 +145,51 @@ export function parseSubmitOutput(text: string): SubmitOutput | null {
       replayed: typeof o.replayed === 'boolean' ? o.replayed : undefined,
       deduped: typeof o.deduped === 'boolean' ? o.deduped : undefined,
       requestId: typeof o.requestId === 'string' ? o.requestId : undefined,
-    }
+      ...(typeof o.reason === 'string' ? { reason: o.reason } : {}),
+      ...(spool ? { spool } : {}),
+    };
   }
-  return null
+  return null;
+}
+
+export type SubmitError = { code?: string; message: string; details: string[]; spool?: SpoolFacts };
+
+/**
+ * The CLI's `{ "error": { code, message, details } }` (stderr) in a failed command's output. A submit that
+ * replayed the spool first carries its facts as details `spoolReplayed: <n>`, `spoolRemaining: <n>`,
+ * `spoolEntryIds: <JSON array>`, `spoolErrors: <JSON array>`.
+ */
+export function parseSubmitError(text: string): SubmitError | null {
+  for (const o of jsonCandidates(text)) {
+    const e = o.error;
+    if (typeof e === 'string') return { message: e, details: [] };
+    if (typeof e !== 'object' || e === null) continue;
+    const err = e as { code?: unknown; message?: unknown; details?: unknown };
+    const details = Array.isArray(err.details) ? err.details.filter((d): d is string => typeof d === 'string') : [];
+    const field = (name: string) => {
+      const d = details.find(x => x.startsWith(`${name}: `));
+      return d === undefined ? undefined : d.slice(name.length + 2);
+    };
+    const replayed = field('spoolReplayed');
+    const spool: SpoolFacts | undefined = replayed !== undefined && /^\d+$/.test(replayed) ? {
+      replayed: Number(replayed),
+      remaining: Number(field('spoolRemaining') ?? 0) || 0,
+      entryIds: (() => { const v = parseJson(field('spoolEntryIds') ?? ''); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; })(),
+      errors: spoolErrorsOf(parseJson(field('spoolErrors') ?? '')),
+    } : undefined;
+    return {
+      ...(typeof err.code === 'string' ? { code: err.code } : {}),
+      message: typeof err.message === 'string' ? err.message : JSON.stringify(e),
+      details,
+      ...(spool ? { spool } : {}),
+    };
+  }
+  return null;
+}
+
+/** Spool items replay-first moved to pending/rejected/ (a 5xx item that stopped the replay stays queued). */
+export function rejectedSpoolItems(spool: SpoolFacts | undefined): SpoolError[] {
+  return (spool?.errors ?? []).filter(e => typeof e.rejected === 'string');
 }
 
 /** A report kind visible in the command itself (a heredoc or inline JSON); else 'unknown'. Never guessed. */
@@ -172,6 +269,20 @@ export function linkedTickets(state: unknown, binding: Binding): string[] {
 
 // ---- texts the model reads (kept short) ----
 
+/** " <n> older spooled report(s) were persisted first. <k> … rejected …" (empty when there is nothing to say). */
+export function spoolFacts(spool: SpoolFacts | undefined): string {
+  if (!spool) return '';
+  const rejected = rejectedSpoolItems(spool);
+  const parts: string[] = [];
+  if (spool.replayed > 0) parts.push(` ${spool.replayed} older spooled report(s) were persisted first.`);
+  if (rejected.length > 0) {
+    const [r] = rejected;
+    const why = [r?.code, r?.message].filter(Boolean).join(': ').slice(0, 120);
+    parts.push(` ${rejected.length} older spooled report(s) were rejected by the server and moved to pending/rejected/${why ? ` (${why})` : ''}.`);
+  }
+  return parts.join('');
+}
+
 export const TEXT = {
   readFallback: (ticketId: string) =>
     `Organizer: the mod could not read ${ticketId}'s state itself. Call the Linear get_issue tool for ${ticketId} (include stateHistory) so the organizer records the verified state from that result.`,
@@ -185,9 +296,20 @@ export const TEXT = {
     `Organizer: read the pending reports (${org} pending --workspace ${ws}) and the state (${org} read --workspace ${ws}), and reconcile them using your skills.`,
   syncRead: (ids: string[]) =>
     `Organizer: the mod could not read ${ids.join(', ')} itself. Call the Linear get_issue tool for each (include stateHistory) so the organizer records the verified states from those results.`,
-  spooled: (requestId: string | undefined) =>
-    `Organizer: the local server was unreachable, so the report was spooled${requestId ? ` (${requestId})` : ''}; run /org-sync once it is up. The tree manager was not woken.`,
-  submitFailed: (what: string, err: string) => `Organizer: could not record ${what} (${err.slice(0, 200)}); run /org-sync to retry.`,
+  /** One line for a spooled submit: why (unreachable or a server error), and what the replay before it did. */
+  spooled: (out: { requestId?: string; reason?: string; spool?: SpoolFacts }) => {
+    const why = out.reason?.startsWith('server error')
+      ? `the local server answered an error (${out.reason.slice(0, 120)})`
+      : 'the local server was unreachable';
+    const replayed = out.spool?.replayed ?? 0;
+    return `Organizer: ${why}, so the report was spooled${out.requestId ? ` (${out.requestId})` : ''}; run /org-sync once it is up.${spoolFacts(out.spool)}${replayed > 0 ? '' : ' The tree manager was not woken.'}`;
+  },
+  submitFailed: (what: string, err: string, spool?: SpoolFacts) =>
+    `Organizer: could not record ${what} (${err.slice(0, 200)}); run /org-sync to retry.${spoolFacts(spool)}`,
+  /** A Bash `org submit` that failed after its spool replay persisted or rejected older reports. */
+  bashSubmitFailed: (spool: SpoolFacts) => `Organizer: this submit failed, but its spool replay ran first.${spoolFacts(spool)}`,
+  /** A submit that went through, after a replay that rejected older spooled reports. */
+  spoolRejected: (spool: SpoolFacts) => `Organizer:${spoolFacts({ ...spool, replayed: 0 })}`,
   pendingWake: (n: number, oldestId: string) =>
     `Organizer: ${n} reports are pending (oldest ${oldestId}). Read pending reports and reconcile using your skills.`,
   noManager: 'Organizer: no tree manager is attached, so nobody was woken; the report waits as pending.',

@@ -382,6 +382,7 @@ describe('server + CLI against the real reducer', () => {
     expect(body.state.revision).toBe(0);
     expect(body.instance).toMatch(/^[0-9a-f]{16}$/);
     expect(body.instance).toBe(s.instance);
+    expect(body.orgBin).toBe(path.join(ROOT, 'bin/org'));
     const st = (q: string) => fetch(`http://127.0.0.1:${s.port}/state?${q}`).then((r) => r.status);
     const inst = body.instance as string;
     expect(await st(`since=0&spool=0&instance=${inst}`)).toBe(304);
@@ -643,6 +644,18 @@ describe('server + CLI against the real reducer', () => {
     expect(t.rawOut.startsWith('{')).toBe(false);
     expect((await cli(['prompt', 'janitor', '--workspace', ws])).code).toBe(1);
   });
+
+  it("a prompt's commands work for a workspace that is not the repo, from any cwd", async () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    const t = await cli(['prompt', 'tree-manager', '--text', '--workspace', ws]);
+    const line = t.rawOut.split('\n').find((l: string) => l.startsWith('Read state: '))!;
+    const command = /^Read state: (.*?) \(or read/.exec(line)![1]!;
+    expect(command).toBe(`${path.join(ROOT, 'bin/org')} read --workspace ${paths(ws).workspace}`);
+    const ran = spawnSync('sh', ['-c', command], { cwd: SCRATCH, encoding: 'utf8', timeout: 20000 });
+    expect(ran.status).toBe(0);
+    expect(JSON.parse(ran.stdout).revision).toBe(0);
+  });
 });
 
 describe('static UI', () => {
@@ -740,5 +753,190 @@ describe('session default from Claude Code env', () => {
     expect(b.out.role).toBe('tree-manager');
     const none = await cli(['submit', '-', '--workspace', ws], { stdin: ctx('x') });
     expect(none.code).toBe(1);
+  });
+});
+
+describe('replay-first never hides what it persisted or rejected', () => {
+  it('a live 4xx after replay-first exits 1 with the spool facts in details', async () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    await attachPair(ws);
+    await cli(['submit', '-', '--session', 'ex', '--request-id', 'clash', '--workspace', ws], { stdin: ctx('B') });
+    await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('older') });
+    const s = await serve(ws);
+    // A different payload under 'clash' is already applied, so its replay is a 409 and moves to rejected/.
+    await fetch(`http://127.0.0.1:${s.port}/apply`, { method: 'POST', body: JSON.stringify({ actor: { sessionId: 'ex', role: 'execution' }, requestId: 'clash', commands: [{ type: 'submit', scope: {}, payload: { kind: 'context', text: 'different', refs: [] } }] }) });
+    const r = await cli(['submit', '-', '--session', 'ex', '--scope', '{"betId":"B-x"}', '--workspace', ws], { stdin: ctx('live') });
+    expect(r.code).toBe(1);
+    expect(r.rawOut).toBe('');
+    expect(r.err.error.code).toBe('not_found');
+    const older = loadDoc(ws).state.entries.find((e) => (e.data as any).payload.text === 'older')!;
+    const details: string[] = r.err.error.details;
+    expect(details).toContain('spoolReplayed: 1');
+    expect(details).toContain('spoolRemaining: 0');
+    expect(details).toContain(`spoolEntryIds: ${JSON.stringify([older.id])}`);
+    const errs = JSON.parse(details.find((d) => d.startsWith('spoolErrors: '))!.slice('spoolErrors: '.length));
+    expect(errs).toEqual([expect.objectContaining({ requestId: 'clash', code: 'conflict', status: 409, rejected: path.join(paths(ws).pending, 'rejected', 'clash.json') })]);
+  });
+
+  it('a live success and a 5xx-stopped replay both report spoolEntryIds and spoolErrors', async () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    await attachPair(ws);
+    await cli(['submit', '-', '--session', 'ex', '--request-id', 'bad', '--scope', '{"betId":"B-x"}', '--workspace', ws], { stdin: ctx('rejected one') });
+    await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('one') });
+    await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('two') });
+    let saves = 0;
+    const ops: FsOps = { ...realFs, renameSync: (from, to) => { if (to === paths(ws).doc && ++saves > 1) throw new Error('disk full'); return realFs.renameSync(from, to); } };
+    await serve(ws, { fsOps: ops });
+    const r = await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('live') });
+    expect(r.code).toBe(0);
+    const one = loadDoc(ws).state.entries[0]!;
+    expect(r.out).toMatchObject({ spooled: true, spoolReplayed: 1, spoolRemaining: 2, spoolEntryIds: [one.id] });
+    expect(r.out.reason).toMatch(/^server error 500: /);
+    expect(r.out.spoolErrors).toEqual([
+      expect.objectContaining({ requestId: 'bad', code: 'not_found', status: 404, rejected: expect.stringContaining('rejected') }),
+      expect.objectContaining({ code: 'internal', status: 500 }),
+    ]);
+    expect(r.out.spoolErrors[1].rejected).toBeUndefined();
+  });
+
+  it('no spoolErrors key when the replay had none', async () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    await attachPair(ws);
+    await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('one') });
+    await serve(ws);
+    const r = await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('two') });
+    expect(r.out).toMatchObject({ spooled: false, spoolReplayed: 1, spoolRemaining: 0 });
+    expect(r.out.spoolEntryIds).toHaveLength(1);
+    expect('spoolErrors' in r.out).toBe(false);
+  });
+});
+
+describe('strict flags', () => {
+  it('refuses a flag the command does not read, before touching any workspace', async () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    for (const [argv, msg] of [
+      [['read', '--nonsense', 'x'], 'unknown flag --nonsense for read'],
+      [['read', '--worksapce', ws], 'unknown flag --worksapce for read'],
+      [['pending', '--session', 's'], 'unknown flag --session for pending'],
+      [['read', '--force'], 'unknown flag --force for read'],
+      [['submit', '-', '--sesion', 'ex'], 'unknown flag --sesion for submit'],
+      [['sync', '--bogus'], 'unknown flag --bogus for sync'],
+      [['prompt', 'tree-manager', '--role', 'x'], 'unknown flag --role for prompt'],
+    ] as const) {
+      const r = await cli([...argv, '--workspace', ws]);
+      expect(r.code, argv.join(' ')).toBe(1);
+      expect(r.err).toEqual({ error: { code: 'invalid', message: msg, details: [] } });
+      expect(r.rawOut).toBe('');
+    }
+    // A value flag with no value is still reported (after the unknown-flag check).
+    expect((await cli(['read', '--workspace'])).err.error.message).toBe('--workspace needs a value');
+  });
+
+  it('accepts what each command reads', async () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    expect((await cli(['read', '--workspace', ws])).code).toBe(0);
+    expect((await cli(['pending', `--workspace=${ws}`])).code).toBe(0);
+    expect((await cli(['prompt', 'tree-manager', '--purpose', 'reconcile', '--text', '--workspace', ws])).code).toBe(0);
+    expect((await cli(['attach', 'tree-manager', '--session', 'tm', '--force', '--workspace', ws])).code).toBe(0);
+    expect((await cli(['binding', '--role', 'tree-manager', '--workspace', ws])).code).toBe(0);
+    expect((await cli(['sync', '--workspace', ws])).code).toBe(0);
+    expect((await cli(['read', '--help'])).code).toBe(0);
+  });
+});
+
+describe('write-time single writer', () => {
+  const req = (requestId: string) => ({ actor: { sessionId: 'e', role: 'execution' }, requestId, commands: [{ type: 'submit', scope: {}, payload: { kind: 'context', text: requestId, refs: [] } }] });
+  const post = (port: number, body: unknown) => fetch(`http://127.0.0.1:${port}/apply`, { method: 'POST', body: JSON.stringify(body) });
+
+  it('the lock file removed under a running server: the next apply is refused with 500 lock_lost, nothing persisted', async () => {
+    const ws = makeWs();
+    const lost: string[] = [];
+    const s = await serve(ws, { onLockLost: (m) => lost.push(m) });
+    expect((await post(s.port, req('a'))).status).toBe(200);
+    const before = fs.readFileSync(paths(ws).doc, 'utf8');
+    fs.unlinkSync(paths(ws).lock);
+    const r = await post(s.port, req('b'));
+    expect(r.status).toBe(500);
+    expect((await r.json()).error.code).toBe('lock_lost');
+    expect(fs.readFileSync(paths(ws).doc, 'utf8')).toBe(before);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(lost).toHaveLength(1);
+    // Another server's lock in its place: still refused (and reported once).
+    fs.writeFileSync(paths(ws).lock, `${process.pid} 0123456789abcdef`);
+    expect((await post(s.port, req('c'))).status).toBe(500);
+    expect(lost).toHaveLength(1);
+    expect(loadDoc(ws).state.revision).toBe(1);
+    // A replayed request writes nothing, so it still answers.
+    expect((await post(s.port, req('a'))).status).toBe(200);
+  });
+
+  it('three servers racing for one stale lock: at most one of them can write', async () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    const lock = paths(ws).lock;
+    const dead = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))']).stdout.toString();
+    fs.writeFileSync(lock, dead);
+    // A judges the dead lock stale; server B takes it over; A renames B's lock aside; server C acquires before
+    // A puts it back. startServer reaches acquireLock synchronously, so B and C hold their acquisitions here.
+    const started: Promise<RunningServer>[] = [];
+    const start = () => started.push(startServer({ workspace: ws, port: 0, onLockLost: () => {} }).then((s) => { servers.push(s); return s; }));
+    const realRename = fs.renameSync;
+    try {
+      expect(() => acquireLock(ws, { afterStaleCheck: () => {
+        start(); // B
+        (fs as any).renameSync = (x: string, y: string) => {
+          realRename(x, y);
+          (fs as any).renameSync = realRename;
+          start(); // C
+        };
+      } })).toThrow(ShellError);
+    } finally {
+      (fs as any).renameSync = realRename;
+    }
+    const running = await Promise.all(started);
+    expect(running).toHaveLength(2); // the acquire-time check alone lets both B and C start
+    const statuses = await Promise.all(running.map(async (s, i) => (await post(s.port, req(`w${i}`))).status));
+    expect(statuses.filter((x) => x === 200).length).toBeLessThanOrEqual(1);
+    expect(statuses.filter((x) => x === 200)).toHaveLength(1); // the one whose content is in server.lock
+    expect(loadDoc(ws).state.revision).toBe(1);
+  });
+
+  it('a filesystem without hard links: the lock falls back to an exclusive create with the full content', () => {
+    for (const code of ['EPERM', 'ENOTSUP', 'EXDEV', 'ENOSYS']) {
+      const ws = makeWs();
+      const link = () => { const e: NodeJS.ErrnoException = new Error(`${code}: link`); e.code = code; throw e; };
+      const l = acquireLock(ws, { link });
+      expect(fs.readFileSync(paths(ws).lock, 'utf8')).toBe(l.content);
+      expect(l.held()).toBe(true);
+      expect(fs.readdirSync(paths(ws).dir).filter((n) => n.includes('.new-'))).toEqual([]);
+      expect(() => acquireLock(ws, { link })).toThrow(/holds/);
+      l();
+      expect(fs.existsSync(paths(ws).lock)).toBe(false);
+      expect(l.held()).toBe(false);
+    }
+    // Any other link error is not swallowed.
+    const ws = makeWs();
+    expect(() => acquireLock(ws, { link: () => { const e: NodeJS.ErrnoException = new Error('EIO'); e.code = 'EIO'; throw e; } })).toThrow(/EIO/);
+  });
+
+  it('an empty or unparseable lock younger than 10 s is live; an old one is stale', () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    const lock = paths(ws).lock;
+    for (const text of ['', '123 ab', 'garbage']) {
+      fs.writeFileSync(lock, text);
+      expect(() => acquireLock(ws), JSON.stringify(text)).toThrow(/empty or unreadable/);
+      expect(fs.readFileSync(lock, 'utf8')).toBe(text);
+    }
+    const old = new Date(Date.now() - 11_000);
+    fs.utimesSync(lock, old, old);
+    const l = acquireLock(ws);
+    expect(fs.readFileSync(lock, 'utf8')).toBe(l.content);
+    l();
   });
 });

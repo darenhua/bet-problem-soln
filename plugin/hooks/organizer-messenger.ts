@@ -1,7 +1,8 @@
 // organizer-messenger: the Organizer v3 messenger mod (SPEC.md §5, docs/CONTRACTS.md "Messenger mod ↔ CLI").
 // It binds a session to a role, records verified Linear ticket transitions and creates as reports
 // through the local CLI, asks for a factual work report on a meaningful change, and wakes the tree
-// manager after every persisted report. No Node imports: everything outside goes through `$`.
+// manager after persisted reports (docs/CONTRACTS.md "Messenger mod ↔ CLI" says exactly when). No Node
+// imports: everything outside goes through `$`.
 import type { EngineInterface, Register } from 'claude-code'
 import {
   GET_ISSUE_FIELDS, LINEAR_SERVER, LINEAR_TOOL_RE, classifyChange, classifyLinearCall, crossCheck, dedupeKey,
@@ -10,7 +11,8 @@ import {
 } from './linear'
 import {
   ATTACH_USAGE, TEXT, defaultOrgBin, isOrgSubmitCommand, linkedTickets, parseAttachArgs, parseJson,
-  parseSubmitOutput, pendingWakeText, reportEntries, reportKindInCommand, resolvePath, wakeText, type Attached, type Binding,
+  parseSubmitError, parseSubmitOutput, pendingWakeText, rejectedSpoolItems, reportEntries, reportKindInCommand, resolvePath, wakeText,
+  type Attached, type Binding, type SubmitError,
 } from './messenger-core'
 
 type $T = EngineInterface
@@ -29,7 +31,7 @@ async function context($: $T): Promise<Ctx | null> {
   return a && typeof a.workspace === 'string' && a.binding ? { sid, a } : null
 }
 
-type OrgRun = { ok: true; json: unknown; stdout: string } | { ok: false; error: string }
+type OrgRun = { ok: true; json: unknown; stdout: string } | { ok: false; error: string; parsed?: SubmitError }
 
 /** Runs the CLI: `<org> <args> --workspace <ws> [--session <sid>]`. */
 async function runOrg($: $T, org: string, workspace: string, args: string[], opts: { sid?: string; stdin?: string } = {}): Promise<OrgRun> {
@@ -37,9 +39,8 @@ async function runOrg($: $T, org: string, workspace: string, args: string[], opt
   try {
     const r = await $.process.run(argv, { cwd: workspace, stdin: opts.stdin, timeoutMs: 30_000 })
     if (r.exitCode !== 0) {
-      const err = parseJson(r.stderr.trim()) as { error?: { message?: string } | string } | undefined
-      const msg = typeof err?.error === 'string' ? err.error : err?.error?.message
-      return { ok: false, error: msg ?? (r.stderr.trim() || `exit ${r.exitCode}`) }
+      const parsed = parseSubmitError(r.stderr.trim()) ?? undefined
+      return { ok: false, error: parsed?.message ?? (r.stderr.trim() || `exit ${r.exitCode}`), ...(parsed ? { parsed } : {}) }
     }
     return { ok: true, json: parseJson(r.stdout.trim()), stdout: r.stdout }
   } catch (err) {
@@ -50,6 +51,17 @@ async function runOrg($: $T, org: string, workspace: string, args: string[], opt
 /** Wakes the tree manager with the CONTRACTS.md text. Returns notes for the model (empty when woken). */
 async function wake($: $T, c: Ctx, entryId: string, kind: string): Promise<string[]> {
   return send($, c, wakeText(entryId, c.a.binding, kind))
+}
+
+/**
+ * One wake for whatever is pending, from `org pending` (the contract text for one report, a count for
+ * several); nothing when nothing is pending. `org pending` is workspace-wide, so it takes no --session.
+ */
+async function wakePending($: $T, c: Ctx): Promise<string[]> {
+  const pending = await runOrg($, c.a.org, c.a.workspace, ['pending'])
+  if (!pending.ok) return [TEXT.wakeRefused(`could not list pending reports: ${pending.error}`)]
+  const text = pendingWakeText(reportEntries(pending.json))
+  return text ? send($, c, text) : []
 }
 
 async function send($: $T, c: Ctx, text: string): Promise<string[]> {
@@ -72,16 +84,32 @@ async function send($: $T, c: Ctx, text: string): Promise<string[]> {
  */
 type Outcome = 'new' | 'spooled' | 'existing' | 'failed'
 
-/** `org submit -` with the report on stdin, then the wake (only for a new entry, and only when `notify`). */
+/**
+ * `org submit -` with the report on stdin, then at most one wake, and only when `notify`:
+ * - the CLI replayed spooled reports first (`spoolReplayed` > 0, also when the live report then failed or
+ *   was spooled): one wake from `org pending`, which covers those and the live report;
+ * - otherwise the contract wake for a new entry; none for a replayed, deduped or spooled one.
+ */
 async function submit($: $T, c: Ctx, report: Report, dedupe?: string, notify = true): Promise<{ notes: string[]; outcome: Outcome }> {
   const args = ['submit', '-', ...(dedupe ? ['--dedupe', dedupe] : [])]
+  const what = `the ${report.kind} report`
   const r = await runOrg($, c.a.org, c.a.workspace, args, { sid: c.sid, stdin: JSON.stringify(report) })
-  if (!r.ok) return { notes: [TEXT.submitFailed(`the ${report.kind} report`, r.error)], outcome: 'failed' }
+  if (!r.ok) {
+    const notes = [TEXT.submitFailed(what, r.error, r.parsed?.spool)]
+    // No readable error at all: the replay may have persisted something, so ask the workspace.
+    if (notify && (!r.parsed || (r.parsed.spool?.replayed ?? 0) > 0)) notes.push(...(await wakePending($, c)))
+    return { notes, outcome: 'failed' }
+  }
   const out = parseSubmitOutput(r.stdout)
-  if (!out) return { notes: [TEXT.submitFailed(`the ${report.kind} report`, 'unreadable CLI output')], outcome: 'failed' }
-  if (out.spooled) return { notes: [TEXT.spooled(out.requestId)], outcome: 'spooled' }
-  if (!out.entryId || out.replayed || out.deduped) return { notes: [], outcome: 'existing' }
-  return { notes: notify ? await wake($, c, out.entryId, report.kind) : [], outcome: 'new' }
+  if (!out) return { notes: [TEXT.submitFailed(what, 'unreadable CLI output')], outcome: 'failed' }
+  const replayedSpool = (out.spool?.replayed ?? 0) > 0
+  const notes: string[] = []
+  if (out.spooled) notes.push(TEXT.spooled(out))
+  else if (rejectedSpoolItems(out.spool).length && out.spool) notes.push(TEXT.spoolRejected(out.spool))
+  const outcome: Outcome = out.spooled ? 'spooled' : !out.entryId || out.replayed || out.deduped ? 'existing' : 'new'
+  if (notify && replayedSpool) notes.push(...(await wakePending($, c)))
+  else if (notify && outcome === 'new' && out.entryId) notes.push(...(await wake($, c, out.entryId, report.kind)))
+  return { notes, outcome }
 }
 
 /**
@@ -224,23 +252,41 @@ export const register: Register = on => {
     }
   }).catch(($, e, next) => next(e))
 
-  // §5.2 step 5: an `org submit` the agent ran through Bash → wake the tree manager.
+  // §5.2 step 5: an `org submit` the agent ran through Bash → wake the tree manager (CONTRACTS.md says when).
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const ran = await next(e)
-    if (ran.deny !== undefined || ran.isError || !isOrgSubmitCommand(e.command)) return ran
+    if (ran.deny !== undefined || !isOrgSubmitCommand(e.command)) return ran
     try {
+      // A failed submit inside a pipeline or before `; echo` exits 0: its error JSON is then in a non-error result.
+      const failed = ran.isError || (!parseSubmitOutput(ran.text ?? '') && parseSubmitError(ran.text ?? '') !== null)
+      if (failed) {
+        // A failed submit may still have persisted the spooled reports it replayed first. The Bash error
+        // result has no typed stderr, but its text holds what the command printed (the CLI's error JSON).
+        const c = await context($)
+        if (!c) return ran
+        const text = ran.text ?? (typeof ran.result === 'string' ? ran.result : '')
+        const err = parseSubmitError(text)
+        if (!err) return withNotes(ran, await wakePending($, c)) // no readable error: ask the workspace
+        if (!err.spool || (err.spool.replayed === 0 && rejectedSpoolItems(err.spool).length === 0)) return ran
+        const notes = [TEXT.bashSubmitFailed(err.spool)]
+        if (err.spool.replayed > 0) notes.push(...(await wakePending($, c)))
+        return withNotes(ran, notes)
+      }
       const out = parseSubmitOutput(ran.text ?? '')
       if (!out) return ran
       const c = await context($)
       if (!c) return ran
-      if (out.spooled) return withNotes(ran, [TEXT.spooled(out.requestId)])
-      if (!out.entryId || out.replayed || out.deduped) return ran
+      // Spooled reports replayed before this one: one wake from `org pending` covers them and this one.
+      if (out.spooled) return withNotes(ran, [TEXT.spooled(out), ...((out.spool?.replayed ?? 0) > 0 ? await wakePending($, c) : [])])
+      const rejected = out.spool && rejectedSpoolItems(out.spool).length ? [TEXT.spoolRejected(out.spool)] : []
+      if ((out.spool?.replayed ?? 0) > 0) return withNotes(ran, [...rejected, ...(await wakePending($, c))])
+      if (!out.entryId || out.replayed || out.deduped) return withNotes(ran, rejected)
       // `org submit <file>` does not show the kind, and its output does not carry it: read the entry itself
       // for its kind and scope. The command text and the binding are the fallback when the read fails.
       const state = await runOrg($, c.a.org, c.a.workspace, ['read'])
       const entry = state.ok ? reportEntries(state.json).find(r => r.entryId === out.entryId) : undefined
       const text = entry ? wakeText(out.entryId, entry, entry.kind) : wakeText(out.entryId, c.a.binding, reportKindInCommand(e.command))
-      return withNotes(ran, await send($, c, text))
+      return withNotes(ran, [...rejected, ...(await send($, c, text))])
     } catch (err) {
       $.ui.log(`organizer-messenger: ${String(err)}`, { to: 'debug' })
       return ran
@@ -291,8 +337,9 @@ export const register: Register = on => {
     const notes: string[] = []
     if (sync.ok) {
       // The replay count includes requests the server had already applied, so it never decides the wake.
-      const s = sync.json as { replayed?: number; remaining?: number } | undefined
-      lines.push(`spool: ${s?.replayed ?? 0} replayed, ${s?.remaining ?? 0} remaining`)
+      const s = sync.json as { replayed?: number; remaining?: number; errors?: { rejected?: unknown }[] } | undefined
+      const rejected = Array.isArray(s?.errors) ? s.errors.filter(x => typeof x?.rejected === 'string').length : 0
+      lines.push(`spool: ${s?.replayed ?? 0} replayed, ${s?.remaining ?? 0} remaining${rejected ? `, ${rejected} rejected (moved to pending/rejected/)` : ''}`)
     } else lines.push(`spool replay failed: ${sync.error}`)
 
     if (c.a.binding.role === 'tree-manager') {
@@ -320,7 +367,7 @@ export const register: Register = on => {
 
     // SPEC §5.1: one manager wake for whatever is pending (replayed, just recorded, or an earlier wake that
     // was refused), from the workspace itself rather than from what this run happened to submit.
-    const pending = await runOrg($, c.a.org, c.a.workspace, ['pending'], { sid: c.sid })
+    const pending = await runOrg($, c.a.org, c.a.workspace, ['pending'])
     if (pending.ok) {
       const reports = reportEntries(pending.json)
       lines.push(`${reports.length} report(s) pending`)

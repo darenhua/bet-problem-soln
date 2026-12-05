@@ -14,7 +14,9 @@ export type PromptPurpose =
 export type PromptInput = {
   role: PromptRole;
   purpose?: PromptPurpose;
-  workspacePath: string;   // absolute path of the repo holding .organizer/
+  workspacePath: string;   // absolute path of the directory holding .organizer/
+  /** Absolute path of the organizer's bin/org (the CLI and GET /state report it); `bin/org` when unknown. */
+  orgBin?: string;
   nodeId?: string;
   betId?: string;
   deliverableId?: string;
@@ -652,9 +654,17 @@ function latestHandoff(state: State, betId?: ID): { bet: Bet; context: string } 
   return best ? { bet: best.bet, context: best.bet.review!.nextBetContext } : null;
 }
 
+/** A path as one shell word: bare when it has only safe characters, else single-quoted. */
+function shellWord(p: string): string {
+  return /^[A-Za-z0-9_./:@%+=,-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`;
+}
+
 /** A copy-ready role prompt: absolute workspace path, stable IDs, skill names, the /org-attach line, latest handoff. */
 export function renderStartPrompt(state: State, input: PromptInput): string {
   const { role, workspacePath: ws } = input;
+  // The workspace need not be the organizer repo, so commands name the CLI by its own path and the
+  // workspace by --workspace (a bare `bin/org` after `cd <ws>` only works when the workspace is the repo).
+  const org = (cmd: string) => `${shellWord(input.orgBin || 'bin/org')} ${cmd} --workspace ${shellWord(ws)}`;
   const purpose = input.purpose ?? (role === 'tree-manager' && state.nodes.length === 0 ? 'seed' : role === 'bet-manager' && !input.betId ? 'new-bet' : DEFAULT_PURPOSE[role]);
   const bet = input.betId ? state.bets.find((b) => b.id === input.betId) : undefined;
   const deliverable = input.deliverableId ? state.deliverables.find((d) => d.id === input.deliverableId) : undefined;
@@ -668,10 +678,10 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
   L.push(`You are the organizer ${role} (${purpose}). Workspace: ${ws}`);
   if (newBet) L.push(`First agree a new stable bet ID with the user (e.g. a UUID), then bind this session to it.`);
   L.push(`First run: /org-attach ${attachArgs}`);
-  L.push(`Read state: cd ${ws} && bin/org read (or read ${ws}/.organizer/workspace.json, field "state"). Never edit that file.`);
+  L.push(`Read state: ${org('read')} (or read ${ws}/.organizer/workspace.json, field "state"). Never edit that file.`);
   L.push(role === 'tree-manager'
-    ? `Write: bin/org apply <batch.json> (expectedRevision required; ack each report you reconcile). Pending reports: bin/org pending.`
-    : `Report: write the report JSON, then cd ${ws} && bin/org submit <report.json>. Only the tree manager changes canonical state.`);
+    ? `Write: ${org('apply <batch.json>')} (expectedRevision required; ack each report you reconcile). Pending reports: ${org('pending')}.`
+    : `Report: write the report JSON, then run ${org('submit <report.json>')}. Only the tree manager changes canonical state.`);
   const skills = ROLE_SKILLS[role];
   L.push(skills.length ? `Load skills: ${skills.join(', ')}.` : `No organizer skills: use your normal coding tools and conventions.`);
 
@@ -694,7 +704,7 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
       L.push(`Task: the user will correct ${node ? `node ${node.id}` : 'the tree'}. Apply it with reconcile-tree and write-problem-node; preserve unrelated branches, history and evidence; confirm root-meaning or reparent changes first.`);
       break;
     case 'reconcile':
-      L.push(`Task: read all pending reports (bin/org pending), reconcile them into nodes, bets and deliverables with reconcile-tree / verify-node, and ack each in the same batch.${betId ? ` Start with reports for bet ${betId}.` : ''}`);
+      L.push(`Task: read all pending reports (${org('pending')}), reconcile them into nodes, bets and deliverables with reconcile-tree / verify-node, and ack each in the same batch.${betId ? ` Start with reports for bet ${betId}.` : ''}`);
       break;
     case 'new-bet':
       L.push(`Task: shape a new bet${node ? ` targeting node ${node.id}` : ''} with shape-bet: the user will describe the opportunity, desired outcome, time and people. Submit a bet_proposal report; the tree manager commits it.`);

@@ -8,7 +8,7 @@ import {
 } from '../core/select';
 
 /** `instance` identifies the server process; older servers omit it (docs/CONTRACTS.md GET /state). */
-type StateResponse = { state: State; spool: number; workspace?: string; instance?: string };
+type StateResponse = { state: State; spool: number; workspace?: string; instance?: string; orgBin?: string };
 type Workspace = {
   status: 'loading' | 'error' | 'ready';
   data: StateResponse | null;
@@ -152,7 +152,9 @@ export function App() {
   const { status, data, error, lastRefresh, stale } = ws;
   const state = data?.state ?? null;
   const workspacePath = data?.workspace || WORKSPACE_PLACEHOLDER;
-  const prompt = useCallback((input: Omit<PromptInput, 'workspacePath'>) => (state ? renderStartPrompt(state, { ...input, workspacePath }) : ''), [state, workspacePath]);
+  // Older servers do not report orgBin: renderStartPrompt then falls back to `bin/org`.
+  const orgBin = typeof data?.orgBin === 'string' && data.orgBin ? data.orgBin : undefined;
+  const prompt = useCallback((input: Omit<PromptInput, 'workspacePath' | 'orgBin'>) => (state ? renderStartPrompt(state, { ...input, workspacePath, ...(orgBin ? { orgBin } : {}) }) : ''), [state, workspacePath, orgBin]);
 
   const pending = state ? selectPending(state).length : 0;
   const followups = state ? selectFollowups(state).length : 0;
@@ -190,7 +192,7 @@ export function App() {
   );
 }
 
-type PromptFn = (input: Omit<PromptInput, 'workspacePath'>) => string;
+type PromptFn = (input: Omit<PromptInput, 'workspacePath' | 'orgBin'>) => string;
 
 // ---------------------------------------------------------------- Tree
 
