@@ -37,7 +37,7 @@ When a call fails, or `$.session.send` is refused, or a report is spooled, the o
 
 The mod passes `--session <sid>` only to `org attach` and `org submit`; the CLI refuses flags a command does not read.
 
-A transition seen again in the same session is not submitted twice: `org-sent:<sid>` keeps one key per ticket. A save that sets the current state again should not be submitted either. The mod assumes, without having verified it, that such a save adds no history entry, so the last entry is more than 10 s older than the save's `updatedAt` (live check blocked on the user: docs/COVERAGE.md U7). The check runs on the mod's own read and on the session's fallback read. `/org-sync` skips transitions whose dedupe key the workspace already holds. It asks for a work report only for a new transition this session's own save made. Its wake depends on `org pending`, not on the replay count, which includes requests the server had already applied.
+A transition seen again in the same session is not submitted twice: `org-sent:<sid>` keeps one key per ticket. A save that sets the current state again should not be submitted either. Such a save adds no history entry (verified live on DRE-6, 2026-12-05: docs/COVERAGE.md U7), so the last entry is more than 10 s older than the save's `updatedAt`. The check runs on the mod's own read and on the session's fallback read. `/org-sync` skips transitions whose dedupe key the workspace already holds. It asks for a work report only for a new transition this session's own save made. Its wake depends on `org pending`, not on the replay count, which includes requests the server had already applied.
 
 ## Known limits
 

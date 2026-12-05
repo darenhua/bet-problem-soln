@@ -18,7 +18,12 @@ OUT="$W/out"; mkdir -p "$OUT"
 MANAGER=${MANAGER_SESSION:-${CLAUDE_CODE_SESSION_ID:-live-check-manager}}
 LINEAR="mcp__claude_ai_Linear__save_issue,mcp__claude_ai_Linear__get_issue"
 SERVER_PID=
-cleanup() { [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null; rm -rf "$W"; }
+cleanup() {
+  [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null
+  # bin/org may be a wrapper: also stop the server by the pid it recorded.
+  [ -f "$W/ws/.organizer/server.json" ] && kill "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["pid"])' "$W/ws/.organizer/server.json")" 2>/dev/null
+  rm -rf "$W"
+}
 trap cleanup EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 ok() { echo "pass: $*"; }
