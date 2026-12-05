@@ -71,6 +71,17 @@ details.collapse:not([open]) > summary::before { content: '▸ '; }
 .node-btn.selected { background: var(--accent-soft); border-color: #c4d2f5; }
 .node-title { font-weight: 500; }
 .node-meta { display: inline-flex; gap: 4px; }
+.node-below { flex-basis: 100%; font-size: 12px; }
+.steps { display: inline-flex; gap: 2px; align-items: center; }
+.step { width: 7px; height: 7px; border-radius: 50%; border: 1px solid #c9ccc4; background: transparent; }
+.step.on { background: #2a4a8f; border-color: #2a4a8f; }
+.step.on.stage-prototyped { background: #b7791f; border-color: #b7791f; }
+.step.on.stage-supported, .step.on.stage-verified { background: #1e7a3a; border-color: #1e7a3a; }
+.tree-summary { margin: 4px 0; font-size: 13px; }
+.ladder { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; padding: 0; margin: 4px 0 8px; font-size: 12px; }
+.ladder li { padding: 1px 6px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); }
+.ladder li + li::before { content: '›'; margin-right: 4px; color: var(--muted); }
+.ladder li.current { color: inherit; font-weight: 600; border-color: #9fb3e3; background: var(--accent-soft); }
 
 .badge {
   display: inline-block; padding: 0 6px; border-radius: 10px; font-size: 11px; line-height: 18px;

@@ -6,6 +6,7 @@ import {
   diffValueText, entrySnippet, observationText, renderStartPrompt, selectBetDiff, selectBets, selectBetView, selectFollowups, selectPending, selectTree,
   type BetFilter, type BetView as BetViewModel, type PromptInput, type TreeRow,
 } from '../core/select';
+import { STAGE_LADDER, belowText, selectProgress, treeStageText, type NodeProgress } from '../core/progress';
 
 /** `instance` identifies the server process; older servers omit it (docs/CONTRACTS.md GET /state). */
 type StateResponse = { state: State; spool: number; workspace?: string; instance?: string; orgBin?: string };
@@ -196,19 +197,32 @@ type PromptFn = (input: Omit<PromptInput, 'workspacePath' | 'orgBin'>) => string
 
 // ---------------------------------------------------------------- Tree
 
-function Tree({ state, selectedNodeId, selectNode, selectBet, prompt }: {
+/** A node's own position on the stage ladder (open → verified): filled steps up to its stage, none when off the ladder. */
+function StageSteps({ stage, p }: { stage: string; p: NodeProgress }) {
+  const label = p.rung === null ? `stage ${stage}, off the ladder` : `stage ${stage}, step ${p.rung} of ${STAGE_LADDER.length}`;
+  return (
+    <span className="steps" role="img" aria-label={label} title={label}>
+      {STAGE_LADDER.map((s, i) => <span key={s} className={`step ${p.rung !== null && i < p.rung ? `on stage-${stage}` : ''}`} />)}
+    </span>
+  );
+}
+
+export function Tree({ state, selectedNodeId, selectNode, selectBet, prompt }: {
   state: State; selectedNodeId: string | null; selectNode: (id: string | null) => void; selectBet: (id: string) => void; prompt: PromptFn;
 }) {
   const rows = selectTree(state);
   const byId = new Map(rows.map((r) => [r.node.id, r]));
   const roots = rows.filter((r) => r.depth === 0);
   const selected = selectedNodeId ? byId.get(selectedNodeId) : undefined;
+  // How far along: each node's own rung plus what its descendants reached (counts only, SPEC §3.1).
+  const progress = selectProgress(state);
 
   const renderNode = (r: TreeRow): ReactNode => {
     const head = (
       <button type="button" className={`node-btn ${r.node.id === selectedNodeId ? 'selected' : ''}`} aria-pressed={r.node.id === selectedNodeId} onClick={() => selectNode(r.node.id)}>
         <span className="node-title">{r.node.title}</span>
-        <span className="node-meta"><Badge>{r.node.kind}</Badge> <Badge tone={`stage-${r.stage}`}>{r.stage}</Badge>{r.directBets.length > 0 && <Badge tone="bet">{r.directBets.length} bet{r.directBets.length > 1 ? 's' : ''}</Badge>}</span>
+        <span className="node-meta"><Badge>{r.node.kind}</Badge> <Badge tone={`stage-${r.stage}`}>{r.stage}</Badge> <StageSteps stage={r.stage} p={progress.get(r.node.id)!} />{r.directBets.length > 0 && <Badge tone="bet">{r.directBets.length} bet{r.directBets.length > 1 ? 's' : ''}</Badge>}</span>
+        {r.childIds.length > 0 && <span className="node-below muted">below: {belowText(progress.get(r.node.id)!)}</span>}
       </button>
     );
     if (!r.childIds.length) return <li key={r.node.id} className="leaf">{head}</li>;
@@ -232,12 +246,23 @@ function Tree({ state, selectedNodeId, selectNode, selectBet, prompt }: {
             <CopyPrompt label="Copy tree-manager seed prompt" text={prompt({ role: 'tree-manager', purpose: 'seed' })} />
           </div>
         ) : (
-          <ul className="outline">{roots.map(renderNode)}</ul>
+          <>
+            <p className="tree-summary">{rows.length} nodes: {treeStageText(state)}</p>
+            <div className="actions">
+              <CopyPrompt label="Copy tree-manager prompt" text={prompt({ role: 'tree-manager', purpose: 'reconcile' })} />
+              <span className="muted hint">Starts or resumes pane 1: reconcile reports, correct the tree, or &ldquo;read my codebase at &lt;path&gt;&rdquo;.</span>
+            </div>
+            <ul className="outline">{roots.map(renderNode)}</ul>
+          </>
         )}
         {selected && (
           <article className="detail" aria-labelledby="node-h">
             <h3 id="node-h">{selected.node.title} <small className="muted">{selected.node.id}</small></h3>
             <p><Badge>{selected.node.kind}</Badge> <Badge tone={`stage-${selected.stage}`}>{selected.stage}</Badge></p>
+            <ol className="ladder" aria-label="Stage ladder">
+              {STAGE_LADDER.map((s) => <li key={s} className={s === selected.stage ? `current stage-${s}` : ''} {...(s === selected.stage ? { 'aria-current': 'step' as const } : {})}>{s}</li>)}
+            </ol>
+            {selected.childIds.length > 0 && <p className="muted">Below this node ({progress.get(selected.node.id)!.belowTotal}): {belowText(progress.get(selected.node.id)!)}. A parent's stage moves only on its own evidence.</p>}
             <dl>
               <Field label="Problem" value={selected.node.problem} />
               <Field label="Rationale" value={selected.node.rationale} />

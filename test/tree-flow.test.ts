@@ -6,7 +6,11 @@ import { fileURLToPath } from 'node:url';
 import seed from '../examples/seed-state.json';
 import { State as StateSchema, type Binding, type State } from '../src/core/types';
 import { reduce, validate } from '../src/core/reduce';
-import { renderStartPrompt, selectPending } from '../src/core/select';
+import { renderStartPrompt, selectPending, type PromptInput } from '../src/core/select';
+import { belowText, selectProgress, treeStageText } from '../src/core/progress';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Tree } from '../src/ui/App';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
@@ -89,5 +93,49 @@ describe('read my codebase (examples/01)', () => {
       expect(t, f).toMatch(/intent/);
     }
     expect(read('.claude/skills/seed-master-tree/SKILL.md')).toMatch(/file:line/);
+  });
+});
+
+describe('the page shows how far along each goal is', () => {
+  // examples/01 after the codebase read: F1 prototyped under P1 under G1; everything else open or framed.
+  const state = replayTreeManager('examples/01-seed-master-tree.md');
+
+  it('selectProgress: own rung on the stage ladder plus descendant stage counts, never a percentage or rolled-up stage', () => {
+    const p = selectProgress(state);
+    const g1 = p.get('G1')!;
+    expect(g1.rung).toBe(2); // framed: G1 is not promoted because F1 is prototyped
+    expect(g1.belowTotal).toBe(state.nodes.length - 1);
+    expect(g1.below.prototyped).toBe(1);
+    expect(belowText(p.get('P1')!)).toBe('1 prototyped');
+    expect(belowText(p.get('F1')!)).toBe('');
+    expect(p.get('F1')!.rung).toBe(3);
+    const retired = selectProgress({ ...state, nodes: state.nodes.map((x) => (x.id === 'P4' ? { ...x, stage: 'retired' as const } : x)) });
+    expect(retired.get('P4')!.rung).toBeNull();
+    expect(treeStageText(state)).toMatch(/^1 prototyped · \d+ framed/);
+  });
+
+  const html = (s: State, selectedNodeId: string | null = null) => renderToStaticMarkup(createElement(Tree, {
+    state: s, selectedNodeId, selectNode: () => {}, selectBet: () => {},
+    prompt: (i: Omit<PromptInput, 'workspacePath' | 'orgBin'>) => renderStartPrompt(s, { ...i, workspacePath: WS, orgBin: ORG }),
+  }));
+
+  it('each branch row shows its own stage step and what its descendants have reached; the tree has a one-line summary', () => {
+    const page = html(state);
+    expect(page).toContain('aria-label="stage framed, step 2 of 5"');
+    expect(page).toContain('aria-label="stage prototyped, step 3 of 5"');
+    expect(page).toMatch(/below: 1 prototyped · \d+ framed/); // G1's row
+    expect(page).toContain('below: 1 prototyped<'); // P1's row
+    expect(page).toContain(`${state.nodes.length} nodes: ${treeStageText(state)}`);
+  });
+
+  it('the selected node detail shows the ladder with its current stage marked', () => {
+    const page = html(state, 'F1');
+    expect(page).toMatch(/open<\/li><li[^>]*>framed<\/li><li[^>]*aria-current="step"[^>]*>prototyped<\/li><li[^>]*>supported<\/li><li[^>]*>verified/);
+  });
+
+  it('with a tree, the tree pane still copies a tree-manager prompt (resume pane 1, reconcile, read a codebase) without selecting a node', () => {
+    const page = html(state);
+    expect(page).toContain('Copy tree-manager prompt');
+    expect(html(empty())).toContain('Copy tree-manager seed prompt');
   });
 });
