@@ -1,6 +1,6 @@
 # Specifications and tickets
 
-The bet manager generates these only after exploration resolves enough uncertainty. The following issue identifiers are **fixtures**, not real Linear issues. Real agent must use configured Linear CLI and capture actual returned IDs/URLs after authorization.
+The bet manager generates these only after exploration resolves enough uncertainty. The following issue identifiers are **fixtures**, not real Linear issues. Real agent must use the Linear MCP (DREAM workspace) and capture actual returned IDs/URLs after authorization.
 
 | Deliverable | Concrete specification | Acceptance | Example linked issue |
 |---|---|---|---|

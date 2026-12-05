@@ -7,7 +7,7 @@ description: Convert explored bet rows into concrete artifacts and real Linear t
 Write an implementable specification and acceptance checks per ready row, including flow-to-node solution mapping. Specify independently when enough is known; unresolved rows stay exploratory.
 
 ## Tickets
-Use the configured Linear CLI after user authorization; create only necessary tickets and return actual IDs/URLs with related nodes. Read back status and never invent an issue.
+Use the Linear MCP (DREAM workspace) after user authorization; create only necessary tickets and return actual IDs/URLs with related nodes. Read back status and never invent an issue.
 
 ## Readiness
 Distinguish ticket completion, accepted artifact and experiment readiness; adopt tested artifact versions explicitly. Point out the smallest blocker, especially missing participants.
