@@ -45,6 +45,8 @@ pnpm typecheck
 pnpm test:plugin     # validates the mod and runs its tests (claude plugin test)
 ```
 
+Live checks that need you (a test ticket and two sessions): `docs/LIVE-CHECKS.md`.
+
 Docs: `docs/CONTRACTS.md` (seams), `docs/LINEAR-MCP.md` (verified Linear calls), `docs/SPIKE.md` (mod spike), `docs/COVERAGE.md` (spec ↔ tests), `plugin/README.md` (the mod).
 
 ## How it was specified

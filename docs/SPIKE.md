@@ -12,7 +12,7 @@ Raw capture: `fixtures/linear/get_issue-DRE-6.json`.
 | `$.process.run` (local process) from the hook | **Proven** | `node -e …` exit 0 |
 | Short model-visible instruction after a tool result | **Proven** | returning `{ ...ran, context: [...(ran.context ?? []), note] }`: the model quoted the note verbatim |
 | Wake another session (`$.session.send({ to: { sessionId } })`) | **Proven** | a headless session's `/org-spike-send <this session id>` returned `{ isDelivered: true }` and the message arrived in the running interactive session as a cross-session message framed with `from-plugin="org-spike"` |
-| Hook on a *status-changing* `save_issue` (id + state) | **Not run** | needs a ticket mutation: blocked on the user's approval of a disposable ticket (see README "Live smoke test") |
+| Hook on a *status-changing* `save_issue` (id + state) | **Not run** | needs a ticket mutation: blocked on the user's approval of a disposable ticket (steps: docs/LIVE-CHECKS.md) |
 
 Notes for the build: get_issue's JSON has `id` = identifier and `uuid` separately; stateHistory entries carry
 `startedAt`/`endedAt` but no `updatedAt`. Delivery means queued, not read (types: SessionSendResult).

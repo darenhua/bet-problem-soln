@@ -12,6 +12,8 @@ Files: `src/core/core.test.ts` (reducer), `src/core/select.test.ts` (selectors a
 
 ## Blocked on the user (do these with the user present)
 
+Step-by-step for U1, U2, U6 and U7: `docs/LIVE-CHECKS.md` (its setup batch was checked against the reducer on 2026-12-05).
+
 | # | Claim | Why it needs the user |
 |---|---|---|
 | U1 | A live Linear ticket status change in an attached session persists a `ticket_state` report and wakes the manager (§10 phase 06; 6.8) | Needs a user-authorized disposable DREAM ticket or an existing legitimate task; never mutate live tickets for tests without approval. DRE-6 was verified on 2026-12-05 for the MCP calls only, not for the mod. |
