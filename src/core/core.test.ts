@@ -157,6 +157,27 @@ describe('bets', () => {
     expect(err.details.join()).toMatch(/support cycle/);
   });
 
+  it('1.8 rejects an output bet that supports a deliverable under a different root (cross-root support is out of scope)', () => {
+    const quest = SEED.bets.find(b => b.id === 'B-QUEST')!;
+    const outOnR2 = (supportsDeliverableId: string | null) =>
+      ({ ...quest, id: 'B-R2', rootId: 'R2', targetNodeId: 'R2', scopeNodeIds: ['R2'], supportsDeliverableId }) as State['bets'][number];
+    const row: Deliverable = { ...SEED.deliverables.find(d => d.id === 'D-QUEST')!, id: 'D-R2', betId: 'B-R2' };
+    const batch = (supports: string | null): Command[] => [
+      { type: 'node.put', value: node('R2', null), reason: 'second root', sourceIds: [] },
+      { type: 'bet.put', value: outOnR2(supports), reason: 'output bet on R2', sourceIds: [] },
+      { type: 'deliverable.put', value: row, reason: 'row', sourceIds: [] },
+    ];
+    // Control: the same bet on the second root applies when it supports nothing.
+    const ok = run(SEED, TM, batch(null)).state;
+    expect(validate(ok)).toEqual([]);
+    // Supporting D-QUEST (B-QUEST, under G1) from a bet under R2 is rejected, in a new bet and in an edit.
+    const e1 = expectOrg(() => run(SEED, TM, batch('D-QUEST')), 'invalid');
+    expect(e1.details).toContain('output bet B-R2: cross-root support is out of scope');
+    const e2 = expectOrg(() => run(ok, TM, [{ type: 'bet.put', value: outOnR2('D-QUEST'), reason: 'support across roots', sourceIds: [] }]), 'invalid');
+    expect(e2.details).toContain('output bet B-R2: cross-root support is out of scope');
+    expect(ok.bets.find(b => b.id === 'B-R2')).toMatchObject({ supportsDeliverableId: null });
+  });
+
   it('bet kind and root are immutable', () => {
     const sat = SEED.bets.find(b => b.id === 'B-SAT')!;
     const { outcome: _o, ...rest } = sat as Extract<State['bets'][number], { kind: 'outcome' }>;
@@ -279,6 +300,26 @@ describe('runs and observations', () => {
     const sat = SEED.bets.find(b => b.id === 'B-SAT')!;
     const s1 = run(SEED, TM, [{ type: 'bet.put', value: { ...sat, hypothesis: 'v2' }, reason: 'x', sourceIds: [] }]).state;
     expectOrg(() => run(s1, TM, [{ type: 'run.freeze', betId: 'B-SAT', expectedPlanVersion: 1, mode: 'external', participant: 'P', context: 'late' }]), 'stale');
+  });
+
+  it('§4.1 a late run frozen with retrospective: true is labelled, keeps its occurredAt, and still needs the tested plan to be current', () => {
+    const late = { type: 'run.freeze' as const, betId: 'B-SAT', expectedPlanVersion: 1, mode: 'external' as const, participant: 'P-late', context: 'held last week; plan and artifacts unchanged since' };
+    const s1 = run(SEED, TM, [{ ...late, occurredAt: '2026-11-28T15:00:00.000Z', retrospective: true }]).state;
+    const r = s1.entries.at(-1)!;
+    expect(r.data).toMatchObject({ kind: 'run', retrospective: true, occurredAt: '2026-11-28T15:00:00.000Z' });
+    expect(r.at).toBe('2026-12-06T10:00:00.000Z'); // recorded now, occurred earlier
+    expect(r.data.kind === 'run' && r.data.snapshot).toEqual(snapshotRun(SEED, 'B-SAT')); // the current plan, not a reconstruction
+    // A live run carries no label (retrospective: false is not stored either) and occurredAt defaults to the apply time.
+    for (const cmd of [late, { ...late, retrospective: false }]) {
+      const live = run(SEED, TM, [cmd]).state.entries.at(-1)!;
+      expect(live.data.kind).toBe('run');
+      expect('retrospective' in live.data).toBe(false);
+      expect(live.data.kind === 'run' && live.data.occurredAt).toBe('2026-12-06T10:00:00.000Z');
+    }
+    // Once the plan has moved on, the label does not let a late run be frozen against the old version.
+    const sat = SEED.bets.find(b => b.id === 'B-SAT')!;
+    const s2 = run(SEED, TM, [{ type: 'bet.put', value: { ...sat, hypothesis: 'v2' }, reason: 'x', sourceIds: [] }]).state;
+    expectOrg(() => run(s2, TM, [{ ...late, retrospective: true }]), 'stale');
   });
 
   it('freezes actual artifact ids, and validates overrides', () => {

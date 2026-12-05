@@ -1,0 +1,150 @@
+{
+  "kind": "bet_proposal",
+  "reason": "\"CAP first\": the user's words in his rant note (fixtures/demo-rant.md, P1's rationale), relayed in this bet manager's brief as his instruction; no URI for the instruction itself. This outcome bet tests the human outcome on the first slice only, G1 -> P1 (F1 + S1): whether the user, with the right questions, gets writing he judges correct for his reason from one of his own real rants. Target is P1 (the slice's subproblem); G1 is in scope as the path to the root. BEH, CAP and the action space stay undefined, as in the tree. The participant, which rant, how his reason is captured, the baseline and all thresholds are not set by the user and are left open. P2 (staying aligned as the reason changes) and P3/F2 (review making new evals) are out of scope.",
+  "bet": {
+    "id": "B-CAP",
+    "kind": "outcome",
+    "rootId": "G1",
+    "targetNodeId": "P1",
+    "scopeNodeIds": [
+      "G1",
+      "P1",
+      "F1",
+      "S1"
+    ],
+    "title": "CAP first: correct writing from one real rant through the right questions",
+    "outcome": "From one of his own real RANTS, with the right questions, the user gets writing he judges correct for his reason for writing it.",
+    "hypothesis": "If the questions he answers are chosen from an action space of the right questions (P1 work, which the user files under CAP; CAP and the action space are not defined here), the user arrives at writing he judges correct for his reason from a single real rant.",
+    "protocol": {
+      "task": "The user brings one of his own real RANTS. Questions chosen from the action space are asked; he answers; writing is produced and checked against writing evals from demo cases of good writing he chooses; he judges whether it is correct for his reason. Which rant, who runs the session, when, and how his reason is captured (stated beforehand or only applied in his judgment) are not set.",
+      "baseline": "Not set by the user; open.",
+      "successCriterion": "The user judges the writing correct for his reason. How many rants, any question budget and the acceptance rule are not set by the user and must be agreed before a run; until then this bet makes no success claim.",
+      "questions": [
+        {
+          "id": "CAP-Q1",
+          "text": "Is this writing correct for why you are writing it? If not, what is wrong or missing?"
+        },
+        {
+          "id": "CAP-Q2",
+          "text": "Which question recovered something your rant left out?"
+        },
+        {
+          "id": "CAP-Q3",
+          "text": "Which question was unnecessary, or which question should have been asked and was not?"
+        }
+      ],
+      "metrics": [
+        {
+          "id": "CAP-M1",
+          "name": "User's correctness judgment",
+          "unit": "judgment (form not set: yes/no or a rating)",
+          "method": "Ask the user after he reads the writing whether it is correct for his reason (how his reason is captured is not set)",
+          "criterion": "Threshold not set by the user; open."
+        },
+        {
+          "id": "CAP-M2",
+          "name": "Questions answered before the writing",
+          "unit": "count",
+          "method": "Count questions the user answered in the session",
+          "criterion": "No budget set by the user; record only."
+        }
+      ]
+    },
+    "dueAt": null,
+    "phase": "explore",
+    "planVersion": 1,
+    "startSeq": 0,
+    "nextAction": "Ask the user: which real rant, whether he alone is the participant and when, what baseline (if any), and what counts as correct enough (form and threshold).",
+    "review": null
+  },
+  "deliverables": [
+    {
+      "id": "D-CAP-PERSON",
+      "betId": "B-CAP",
+      "spec": {
+        "kind": "person",
+        "audience": "The user: the author of the rant, writing for his own reason.",
+        "candidate": "The user himself, as the claim states. Not yet confirmed as the session participant; whether anyone else takes part is not set.",
+        "outreach": "Confirm with the user directly; session time not set.",
+        "sessionTime": null
+      },
+      "acceptance": [
+        "The participant is confirmed by the user, not assumed.",
+        "The rant used is one of the user's own real rants, named before the run."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    },
+    {
+      "id": "D-CAP-COMM",
+      "betId": "B-CAP",
+      "spec": {
+        "kind": "communication",
+        "understand": "The writing came from his own rant and his answers to the chosen questions, and the test is his own judgment of whether it is correct for his reason.",
+        "feel": "Understood as he actually thinks, without having organized it himself (G1's wording); not stated by the user for this bet.",
+        "story": "His rant in, the chosen questions, his answers, the writing out, his judgment against his reason.",
+        "format": "Not chosen by the user; open."
+      },
+      "acceptance": [
+        "The framing does not define BEH, CAP or the action space.",
+        "The framing makes clear the user is the judge of correct."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    },
+    {
+      "id": "D-CAP-FLOW",
+      "betId": "B-CAP",
+      "spec": {
+        "kind": "flow",
+        "steps": [
+          "The user brings one of his own real RANTS (voice or conversation).",
+          "His reason for writing it is captured (how, and whether before the questions, is not set by the user).",
+          "Questions chosen from the action space are asked (what the action space holds and who picks from it are not defined).",
+          "The user answers.",
+          "Writing is produced and checked against writing evals built from demo cases of good writing he chooses (judging mechanism undecided).",
+          "The user judges whether the writing is correct for his reason."
+        ],
+        "solutions": [
+          {
+            "nodeId": "F1",
+            "approach": "Choose the right questions from an action space to reach the correct response; content of the action space and the picker are undefined."
+          },
+          {
+            "nodeId": "S1",
+            "approach": "Hold user-chosen demo cases of good writing as writing evals a draft can be judged against; judging mechanism undecided."
+          }
+        ]
+      },
+      "acceptance": [
+        "The flow runs end to end on one real rant of the user's.",
+        "The questions asked and the user's answers are kept with the writing they produced.",
+        "Which demo cases were used as writing evals is recorded."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    },
+    {
+      "id": "D-CAP-CTA",
+      "betId": "B-CAP",
+      "spec": {
+        "kind": "cta",
+        "ask": "Draft by the bet manager, not given by the user: bring another real rant of his own and run it through the same flow.",
+        "behaviorToObserve": "Whether he actually brings and runs another real rant, recorded separately from saying he would. To be confirmed or replaced by the user."
+      },
+      "acceptance": [
+        "The CTA response is recorded as accepted, declined, deferred or completed, from what he does, not only what he says."
+      ],
+      "status": "exploring",
+      "tickets": [],
+      "selectedArtifactIds": [],
+      "readyEvidenceIds": []
+    }
+  ]
+}

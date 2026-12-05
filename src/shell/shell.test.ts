@@ -485,6 +485,23 @@ describe('server + CLI against the real reducer', () => {
     expect(texts).toEqual(['offline one', 'offline two']); // oldest first, once each
   });
 
+  it('§4.2 with the server unreachable and the spool unwritable, submit exits 1 with an actionable spool_failed error', async () => {
+    const ws = makeWs();
+    initWorkspace(ws);
+    await attachPair(ws);
+    // pending/ is a file, so the spool directory cannot be created or written.
+    fs.rmSync(paths(ws).pending, { recursive: true, force: true });
+    fs.writeFileSync(paths(ws).pending, 'not a directory');
+    const r = await cli(['submit', '-', '--session', 'ex', '--workspace', ws], { stdin: ctx('nowhere to go') });
+    expect(r.code).toBe(1);
+    expect(r.rawOut).toBe('');
+    expect(r.err.error.code).toBe('spool_failed');
+    expect(r.err.error.message).toMatch(/server unreachable/);
+    expect(r.err.error.message).toMatch(/could not be spooled/);
+    expect(r.err.error.message).toMatch(/Retry the same command; it is idempotent/);
+    expect(loadDoc(ws).state.entries).toEqual([]);
+  });
+
   it('a live submit replays older spooled reports first, so it commits last', async () => {
     const ws = makeWs();
     initWorkspace(ws);

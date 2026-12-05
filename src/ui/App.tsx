@@ -179,7 +179,7 @@ export function App() {
           <Tree state={state} selectedNodeId={ws.selectedNodeId} selectNode={ws.selectNode} selectBet={ws.selectBet} prompt={prompt} />
           <div className="right">
             <BetList state={state} filter={ws.filter} setFilter={ws.setFilter} selectedBetId={ws.selectedBetId} selectBet={ws.selectBet} prompt={prompt} selectedNodeId={ws.selectedNodeId} />
-            {ws.selectedBetId && <BetView state={state} betId={ws.selectedBetId} prompt={prompt} selectBet={ws.selectBet} />}
+            {ws.selectedBetId && <BetView key={ws.selectedBetId} state={state} betId={ws.selectedBetId} prompt={prompt} selectBet={ws.selectBet} />}
           </div>
         </main>
       )}
