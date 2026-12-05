@@ -34,6 +34,55 @@ def ticket_states(pending):
     return [e for e in pending if e['data']['payload']['kind'] == 'ticket_state']
 
 
+def raw_results(path, tool):
+    """The raw, non-error results of every call to a Linear tool, in call order, parsed as JSON where possible."""
+    uses = [b for b in blocks(path, 'tool_use') if b.get('name', '').endswith('__' + tool)]
+    res = {b.get('tool_use_id'): b for b in blocks(path, 'tool_result')}
+    out = []
+    for u in uses:
+        r = res.get(u['id'])
+        if r is None or r.get('is_error'):
+            continue
+        t = text_of(r['content'])
+        try:
+            out.append(json.loads(t))
+        except ValueError:
+            out.append(t)
+    return out
+
+
+def ref(o):
+    if not isinstance(o, dict) or not o.get('id') or not o.get('url'):
+        raise SystemExit('a create result without id/url: ' + json.dumps(o)[:400])
+    return {'id': o['id'], 'url': o['url'], 'name': o.get('name') or o.get('title') or ''}
+
+
+W_NODE = {"id": "G1", "parentId": None, "kind": "goal", "title": "Write check", "problem": "-", "rationale": "-", "context": "-",
+          "candidateSolution": "-", "dependsOnIds": [], "criterion": "-", "verificationScope": "-", "stage": "open", "evidenceIds": []}
+
+
+def w_bet(prefix, **kw):
+    b = {"id": "B-W", "kind": "output", "rootId": "G1", "targetNodeId": "G1", "scopeNodeIds": ["G1"], "title": "B-W",
+         "hypothesis": "-", "outputGoal": "-", "supportsDeliverableId": None,
+         "protocol": {"task": "-", "baseline": "-", "successCriterion": "-", "questions": [], "metrics": []},
+         "dueAt": None, "phase": "explore", "planVersion": 1, "startSeq": 0, "nextAction": "-", "review": None}
+    b.update(kw)
+    return b
+
+
+def w_deliv(prefix, **kw):
+    d = {"id": "D-W", "betId": "B-W", "title": prefix + " · deliverable", "linearProject": None,
+         "spec": {"kind": "artifact", "desiredOutput": "-", "approach": "-", "format": "-"},
+         "acceptance": ["-"], "status": "exploring", "tickets": [], "selectedArtifactIds": [], "readyEvidenceIds": []}
+    d.update(kw)
+    return d
+
+
+def batch(rid, rev, pairs):
+    return json.dumps({"expectedRevision": rev, "requestId": rid,
+                       "commands": [{"type": t, "reason": "live write check", "sourceIds": [], "value": v} for t, v in pairs]})
+
+
 def main(cmd, *args):
     if cmd == 'result':  # the final result text of a transcript
         results = [e for e in events(args[0]) if e.get('type') == 'result']
@@ -98,6 +147,47 @@ def main(cmd, *args):
                  "selectedArtifactIds": [], "readyEvidenceIds": []}
         cmds = [{"type": ty, "reason": "live check", "sourceIds": [], "value": v} for ty, v in (("node.put", node), ("bet.put", bet), ("deliverable.put", deliv))]
         print(json.dumps({"expectedRevision": 0, "requestId": "live-setup", "commands": cmds}))
+    elif cmd == 'wsetup':
+        print(batch('w-setup', 0, [("node.put", W_NODE), ("bet.put", w_bet(args[0])), ("deliverable.put", w_deliv(args[0]))]))
+    elif cmd == 'raw':
+        r = raw_results(args[0], args[1])
+        if not r:
+            sys.exit(1)
+        print(json.dumps(r, indent=1))
+    elif cmd == 'refs':
+        ini, projs, iss = raw_results(args[0], 'save_initiative'), raw_results(args[0], 'save_project'), raw_results(args[0], 'save_issue')
+        if len(ini) != 1 or len(projs) != 2 or len(iss) != 1:
+            sys.exit(f'expected 1 initiative, 2 projects, 1 issue; got {len(ini)}, {len(projs)}, {len(iss)}')
+        t = iss[0]
+        print(json.dumps({"initiative": ref(ini[0]), "explore": ref(projs[0]), "project": ref(projs[1]),
+                          "ticketRef": {"id": t['id'], "url": t['url'], "title": t.get('title', '')}, "ticket": t['id'],
+                          "prefix": (ini[0].get('name') or '').removesuffix(' · bet')}))
+    elif cmd == 'summary':
+        r = json.load(sys.stdin)
+        print(f"initiative {r['initiative']['id']}, explore project {r['explore']['id']}, deliverable project {r['project']['id']}, ticket {r['ticket']}")
+    elif cmd == 'created':  # each created entity has a context report carrying its id and URL
+        r = json.loads(args[0])
+        texts = [json.dumps(e['data']['payload']) for e in json.load(sys.stdin) if e['data']['payload']['kind'] == 'context']
+        want = [r['initiative'], r['explore'], r['project'], r['ticketRef']]
+        miss = [w['id'] for w in want if not any(w['id'] in t and w['url'] in t for t in texts)]
+        if miss:
+            sys.exit('no create report for ' + ', '.join(miss))
+    elif cmd == 'has_key':
+        sys.exit(0 if args[0] in json.dumps(json.load(sys.stdin)) else 1)
+    elif cmd == 'wlink':  # the tree manager's apply: 'project' links only the project; 'full' links everything
+        r = json.load(sys.stdin)
+        prefix = r['prefix']
+        if args[0] == 'project':
+            print(batch('w-link-project', int(args[1]), [("deliverable.put", w_deliv(prefix, linearProject=r['project']))]))
+        else:
+            t = dict(r['ticketRef'], nodeIds=["G1"])
+            print(batch('w-link-full', int(args[1]), [
+                ("bet.put", w_bet(prefix, linearInitiative=r['initiative'], exploreProject=r['explore'])),
+                ("deliverable.put", w_deliv(prefix, linearProject=r['project'], tickets=[t], status="implementing"))]))
+    elif cmd == 'initiative_has':
+        r = json.loads(args[1])
+        body = json.dumps(raw_results(args[0], 'get_initiative'))
+        sys.exit(0 if all(r[k]['id'] in body or r[k]['name'] in body for k in ('explore', 'project')) else 1)
     else:
         sys.exit('unknown command ' + cmd)
 
