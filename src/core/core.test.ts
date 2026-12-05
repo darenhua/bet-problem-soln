@@ -247,13 +247,28 @@ describe('bets', () => {
         expect((e as OrgError).details.join('\n')).toMatch(/B-SAT: a .* verdict must cite evidence from this bet/);
       }
     }
-    // Accept: B-SAT's own run, an observation of it, or a review report scoped to B-SAT (alongside the other bet's).
+    // Accept: B-SAT's own run or an observation of it (alongside the other bet's).
     const { s: s2, runId: satRun } = freeze(obs, 'B-SAT');
     expect(review(s2, 'supported', [questRun, satRun]).state.bets.find(b => b.id === 'B-SAT')!.review!.verdict).toBe('supported');
     const s3 = run(s2, TM, [{ type: 'entry.add', scope: { betId: 'B-SAT' }, data: { kind: 'observation', runId: satRun, value: { kind: 'other', text: 'sat saw it' }, provenance: 'observed', sourceExcerpt: '', refs: [] } }]).state;
     expect(review(s3, 'rejected', [s3.entries.at(-1)!.id]).state.bets.find(b => b.id === 'B-SAT')!.review!.verdict).toBe('rejected');
+    // Reject: a review report scoped to B-SAT is the verdict itself, not evidence for it.
     const s4 = run(s3, REV, [submit({ kind: 'review', recommendation: { verdict: 'supported', summary: 's', limitations: 'l', evidenceIds: [satRun], nextBetContext: 'n' }, basedOnRunIds: [satRun] }, { betId: 'B-SAT' })]).state;
-    expect(review(s4, 'supported', [questObs, s4.entries.at(-1)!.id]).state.bets.find(b => b.id === 'B-SAT')!.review!.evidenceIds).toHaveLength(2);
+    expect(expectOrg(() => review(s4, 'supported', [questObs, s4.entries.at(-1)!.id]), 'invalid').details.join('\n')).toMatch(/must cite evidence from this bet/);
+  });
+
+  it("an output bet's own artifact and artifact_review count as its verdict evidence", () => {
+    const s1 = run(SEED, TM, [
+      { type: 'entry.add', as: '$art', scope: { betId: 'B-QUEST' }, data: { kind: 'artifact', label: 'questions v1', approach: 'consequential', refs: [{ label: 'q', uri: 'fixtures/q.md', version: 'v1' }] } },
+      { type: 'entry.add', scope: { betId: 'B-QUEST' }, data: { kind: 'artifact_review', artifactId: '$art', observations: 'works on the fixtures', decision: 'accept', nextChange: 'none' } },
+    ]).state;
+    const [art, rev] = s1.entries.slice(-2).map(e => e.id);
+    const quest = s1.bets.find(b => b.id === 'B-QUEST')!;
+    const put = (evidenceIds: string[]) => run(s1, TM, [{ type: 'bet.put', value: { ...quest, review: { verdict: 'supported', summary: 's', limitations: 'l', evidenceIds, nextBetContext: 'n' } }, reason: 'verdict', sourceIds: [] }]);
+    expect(put([art!, rev!]).state.bets.find(b => b.id === 'B-QUEST')!.review!.verdict).toBe('supported');
+    // Another bet's artifact does not count.
+    const sat = s1.bets.find(b => b.id === 'B-SAT')!;
+    expect(expectOrg(() => run(s1, TM, [{ type: 'bet.put', value: { ...sat, review: { verdict: 'supported', summary: 's', limitations: 'l', evidenceIds: [art!], nextBetContext: 'n' } }, reason: 'verdict', sourceIds: [] }]), 'invalid').details.join('\n')).toMatch(/must cite evidence from this bet/);
   });
 
   it('planVersion bumps once per batch only for material design change', () => {

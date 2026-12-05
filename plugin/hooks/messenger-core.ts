@@ -283,17 +283,22 @@ export function spoolFacts(spool: SpoolFacts | undefined): string {
   return parts.join('');
 }
 
+/** A path as one shell word: bare when it has only safe characters, else single-quoted. */
+export function sh(p: string): string {
+  return /^[A-Za-z0-9_./:@%+=,-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`;
+}
+
 export const TEXT = {
   readFallback: (ticketId: string) =>
     `Organizer: the mod could not read ${ticketId}'s state itself. Call the Linear get_issue tool for ${ticketId} (include stateHistory) so the organizer records the verified state from that result.`,
   workReport: (ticketId: string, change: string, org: string, ws: string, sid: string) =>
-    `Organizer: ${ticketId} changed (${change}); the status is recorded. Now write a short factual work report for your bound deliverable: what actually changed, artifact links/versions, checks run and their results, discoveries, blockers and the next action; keep observed facts apart from suggestions. Submit it as JSON {"kind":"work","ticketIds":["${ticketId}"],"accomplished":"","artifacts":[{"label":"","uri":""}],"checks":[],"discoveries":[],"blockers":[],"suggestedNext":""} with: ${org} submit - --workspace ${ws} --session ${sid} <<'EOF' ... EOF`,
+    `Organizer: ${ticketId} changed (${change}); the status is recorded. Now write a short factual work report for your bound deliverable: what actually changed, artifact links/versions, checks run and their results, discoveries, blockers and the next action; keep observed facts apart from suggestions. Submit it as JSON {"kind":"work","ticketIds":["${ticketId}"],"accomplished":"","artifacts":[{"label":"","uri":""}],"checks":[],"discoveries":[],"blockers":[],"suggestedNext":""} with: ${sh(org)} submit - --workspace ${sh(ws)} --session ${sid} <<'EOF' ... EOF`,
   report: (role: Role, org: string, ws: string, sid: string) =>
     role === 'execution'
-      ? `Organizer: write a short factual work report for your bound deliverable (what actually changed, artifact links/versions, checks and results, discoveries, blockers, next action; facts apart from suggestions) as {"kind":"work","ticketIds":[],"accomplished":"","artifacts":[],"checks":[],"discoveries":[],"blockers":[],"suggestedNext":""}, then run: ${org} submit - --workspace ${ws} --session ${sid} <<'EOF' ... EOF`
-      : `Organizer: write your report with your skills as one Report JSON (kinds: context, bet_proposal, plan_patch, prototype_review, run_request, results, review; see the workspace contracts), save it to a file, then run: ${org} submit <file> --workspace ${ws} --session ${sid}`,
+      ? `Organizer: write a short factual work report for your bound deliverable (what actually changed, artifact links/versions, checks and results, discoveries, blockers, next action; facts apart from suggestions) as {"kind":"work","ticketIds":[],"accomplished":"","artifacts":[],"checks":[],"discoveries":[],"blockers":[],"suggestedNext":""}, then run: ${sh(org)} submit - --workspace ${sh(ws)} --session ${sid} <<'EOF' ... EOF`
+      : `Organizer: write your report with your skills as one Report JSON (kinds: context, bet_proposal, plan_patch, prototype_review, run_request, results, review; see the workspace contracts), save it to a file, then run: ${sh(org)} submit <file> --workspace ${sh(ws)} --session ${sid}`,
   managerSync: (org: string, ws: string) =>
-    `Organizer: read the pending reports (${org} pending --workspace ${ws}) and the state (${org} read --workspace ${ws}), and reconcile them using your skills.`,
+    `Organizer: read the pending reports (${sh(org)} pending --workspace ${sh(ws)}) and the state (${sh(org)} read --workspace ${sh(ws)}), and reconcile them using your skills.`,
   syncRead: (ids: string[]) =>
     `Organizer: the mod could not read ${ids.join(', ')} itself. Call the Linear get_issue tool for each (include stateHistory) so the organizer records the verified states from those results.`,
   /** One line for a spooled submit: why (unreachable or a server error), and what the replay before it did. */

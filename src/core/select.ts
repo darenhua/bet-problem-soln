@@ -664,7 +664,10 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
   const { role, workspacePath: ws } = input;
   // The workspace need not be the organizer repo, so commands name the CLI by its own path and the
   // workspace by --workspace (a bare `bin/org` after `cd <ws>` only works when the workspace is the repo).
-  const org = (cmd: string) => `${shellWord(input.orgBin || 'bin/org')} ${cmd} --workspace ${shellWord(ws)}`;
+  // Without orgBin (an older server) fall back to `cd <ws> && bin/org`, which works when the workspace is the repo.
+  const org = (cmd: string) => input.orgBin
+    ? `${shellWord(input.orgBin)} ${cmd} --workspace ${shellWord(ws)}`
+    : `cd ${shellWord(ws)} && bin/org ${cmd}`;
   const purpose = input.purpose ?? (role === 'tree-manager' && state.nodes.length === 0 ? 'seed' : role === 'bet-manager' && !input.betId ? 'new-bet' : DEFAULT_PURPOSE[role]);
   const bet = input.betId ? state.bets.find((b) => b.id === input.betId) : undefined;
   const deliverable = input.deliverableId ? state.deliverables.find((d) => d.id === input.deliverableId) : undefined;
@@ -677,7 +680,7 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
   const L: string[] = [];
   L.push(`You are the organizer ${role} (${purpose}). Workspace: ${ws}`);
   if (newBet) L.push(`First agree a new stable bet ID with the user (e.g. a UUID), then bind this session to it.`);
-  L.push(`First run: /org-attach ${attachArgs}`);
+  L.push(`First run: /org-attach ${attachArgs} --workspace ${shellWord(ws)}`);
   L.push(`Read state: ${org('read')} (or read ${ws}/.organizer/workspace.json, field "state"). Never edit that file.`);
   L.push(role === 'tree-manager'
     ? `Write: ${org('apply <batch.json>')} (expectedRevision required; ack each report you reconcile). Pending reports: ${org('pending')}.`

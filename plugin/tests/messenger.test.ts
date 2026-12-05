@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import { DRE6_MCP_TEXT, DRE6_TOOL_TEXT } from './dre6'
-import { isOrgSubmitCommand, parseAttachArgs, parseSubmitError, parseSubmitOutput, pendingWakeText, reportEntries, reportKindInCommand, linkedTickets, wakeText } from '../hooks/messenger-core'
+import { isOrgSubmitCommand, parseAttachArgs, parseSubmitError, parseSubmitOutput, pendingWakeText, reportEntries, reportKindInCommand, linkedTickets, wakeText, sh, TEXT } from '../hooks/messenger-core'
 
 const SAVE = 'mcp__claude_ai_Linear__save_issue'
 const GET = 'mcp__claude_ai_Linear__get_issue'
@@ -550,4 +550,12 @@ test('Bash: a submit whose failure is hidden by a pipeline (exit 0) is still rea
   const ran = await $.tool.call({ tool: 'Bash', command: 'bin/org submit bad.json 2>&1; echo done' })
   expect(w.sends.map(x => x.text)).toEqual([wakeText('E-old', { betId: 'B1', deliverableId: 'D1' }, 'ticket_state')])
   expect(ran.context?.[0]).toMatch(/this submit failed, but its spool replay ran first/)
+})
+
+test('paths with spaces or quotes are one shell word in the texts the mod writes', async () => {
+  expect(sh('/w/plain')).toBe('/w/plain')
+  expect(sh('/w/ws one')).toBe("'/w/ws one'")
+  expect(sh("/w/it's")).toBe("'/w/it'\\''s'")
+  expect(TEXT.managerSync('/r/bin/org', '/w/ws one')).toContain("pending --workspace '/w/ws one'")
+  expect(TEXT.report('reviewer', '/r a/bin/org', '/w/ws one', 's1')).toContain("'/r a/bin/org' submit <file> --workspace '/w/ws one' --session s1")
 })

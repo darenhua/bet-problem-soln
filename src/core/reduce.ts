@@ -99,7 +99,8 @@ function isStrongEvidence(e: Entry | undefined): boolean {
 
 /**
  * Whether an evidence entry belongs to bet `betId`: a run frozen for it, an observation of one of its runs,
- * or a results / review / prototype_review report scoped to it (by betId, or by one of its deliverables).
+ * a results / prototype_review report, or an artifact / artifact_review entry scoped to it (by betId, or by one of
+ * its deliverables). A review report never counts: it is the verdict, not evidence for it.
  */
 function isBetEvidence(ix: Index, e: Entry | undefined, betId: ID): boolean {
   if (!e || !isStrongEvidence(e)) return false;
@@ -108,11 +109,11 @@ function isBetEvidence(ix: Index, e: Entry | undefined, betId: ID): boolean {
     const run = ix.entries.get(e.data.runId);
     return run?.data.kind === 'run' && run.data.snapshot.betId === betId;
   }
-  if (e.data.kind === 'report') {
-    const scoped = e.scope.betId ?? (e.scope.deliverableId ? ix.deliverables.get(e.scope.deliverableId)?.betId : undefined);
-    return scoped === betId;
-  }
-  return false;
+  // A review report is the verdict itself, not evidence for it; results / prototype_review reports and the bet's
+  // own artifact and artifact_review entries count when scoped to the bet (by betId, or by one of its deliverables).
+  if (e.data.kind === 'report' && e.data.payload.kind === 'review') return false;
+  const scoped = e.scope.betId ?? (e.scope.deliverableId ? ix.deliverables.get(e.scope.deliverableId)?.betId : undefined);
+  return scoped === betId;
 }
 
 /** The root an entry belongs to, derived from its scope; null when the scope names nothing resolvable. */

@@ -185,10 +185,12 @@ a timestamp it drops it only if the newest `ticket_state` report for that ticket
   the lock is created with `O_EXCL` directly and the full content written and fsynced. An empty or unparseable
   lock (not `"<pid> <16 hex>"` or a bare `"<pid>"`) younger than 10 s is live (`locked`); an older one is stale.
 - Prompts: `PromptInput` adds `orgBin?: string`, the absolute path of `bin/org`; prompts use
-  `<orgBin> <command> --workspace <ws>` (paths with unsafe characters single-quoted) and fall back to `bin/org`
-  when it is absent. `org prompt` passes its own `bin/org`. `GET /state`'s 200 body adds `orgBin: <absolute path>`;
-  the UI passes it to `renderStartPrompt` and, against an older server without it, falls back to `bin/org`.
+  `<orgBin> <command> --workspace <ws>` (paths with unsafe characters single-quoted); the `/org-attach` line carries
+  `--workspace <ws>` too. Without `orgBin` they fall back to `cd <ws> && bin/org <command>`. `org prompt` passes its own `bin/org`. `GET /state`'s 200 body adds `orgBin: <absolute path>`;
+  the UI passes it to `renderStartPrompt` (an older server without it gets the `cd` fallback). The mod's own texts
+  quote the workspace and CLI paths the same way.
 - Review evidence must belong to the bet: a `supported` or `rejected` `Bet.review` must cite at least one strong
   evidence entry of this bet: a run whose snapshot names it, an observation whose run does, or a `results` /
-  `review` / `prototype_review` report scoped to it (scope `betId`, or a deliverable of it). Another bet's evidence
+  `prototype_review` report or `artifact` / `artifact_review` entry scoped to it (scope `betId`, or a deliverable of
+  it). A `review` report never counts: it is the verdict, not evidence for it. Another bet's evidence
   may be cited beside it but never decides the verdict. Node promotion has no such rule (the skills own it).
