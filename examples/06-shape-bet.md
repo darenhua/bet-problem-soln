@@ -4,7 +4,45 @@
 
 “I have a hackathon Saturday. I want to show someone who struggles to get ideas out of their head that my agent can produce writing closer to what they actually mean. I could show a before and after, but I don't know how many questions to ask or whether evals will feel useful. I want to start prototyping now while someone else gives me feedback on the story. We should ask a real peer to bring an actual rant.”
 
-## Good outcome bet proposal B-SAT
+## First proposal: one-liners only
+
+The first thing the bet manager submits is vague on purpose. The user picked node P1 on the page and ranted about helping a peer get an idea out; the bet manager agrees the id B-RANT (no committed or proposed bet uses it), the user types `/org-attach bet-manager B-RANT`, and the proposal carries a one-line hypothesis and one one-liner `title` per row: what the experiment needs from it. Spec fields, acceptance and the protocol stay empty; exploration (07) fills them. `bin/org submit b-rant.json` refuses only what the tree manager could never commit (a missing row kind, an unknown node, a row id another bet owns), never missing detail.
+
+<!-- schema: Report; as: bet-manager:B-RANT; id: E-50 -->
+```json
+{"kind":"bet_proposal","reason":"User rant in pane 2: show a peer that the agent writes what they mean; how is open.",
+ "bet":{"id":"B-RANT","kind":"outcome","rootId":"G1","targetNodeId":"P1","scopeNodeIds":["P1","F1"],
+  "title":"A peer gets their idea out","hypothesis":"Starting from a rant gets a peer closer to what they mean than their usual assistant.",
+  "outcome":"A peer recognises the draft as what they meant.",
+  "protocol":{"task":"","baseline":"","successCriterion":"","questions":[],"metrics":[]},
+  "dueAt":null,"phase":"explore","planVersion":1,"startSeq":0,"nextAction":"Explore what each row needs before Saturday.","review":null},
+ "deliverables":[
+  {"id":"D-RANT-P","betId":"B-RANT","title":"A peer with a real idea to write up","spec":{"kind":"person","audience":"","candidate":"","outreach":"","sessionTime":null},"acceptance":[],"status":"exploring","tickets":[],"selectedArtifactIds":[],"readyEvidenceIds":[]},
+  {"id":"D-RANT-C","betId":"B-RANT","title":"A way to show what changes for them","spec":{"kind":"communication","understand":"","feel":"","story":"","format":""},"acceptance":[],"status":"exploring","tickets":[],"selectedArtifactIds":[],"readyEvidenceIds":[]},
+  {"id":"D-RANT-F","betId":"B-RANT","title":"A rant-to-draft flow they can use","spec":{"kind":"flow","steps":[],"solutions":[]},"acceptance":[],"status":"exploring","tickets":[],"selectedArtifactIds":[],"readyEvidenceIds":[]},
+  {"id":"D-RANT-A","betId":"B-RANT","title":"An ask that shows whether they would come back","spec":{"kind":"cta","ask":"","behaviorToObserve":""},"acceptance":[],"status":"exploring","tickets":[],"selectedArtifactIds":[],"readyEvidenceIds":[]}
+ ]}
+```
+
+Until it is committed the page lists B-RANT under "Proposed" with its hypothesis and the four one-liners. To revise it, submit another `bet_proposal` with the same id (never a `plan_patch`, which the reducer refuses for a pending bet). The tree manager, woken by the report, commits the bet and rows as proposed and acks E-50:
+
+<!-- schema: ApplyBatch; as: tree-manager -->
+```json
+{"expectedRevision":1,"requestId":"commit-B-RANT","commands":[
+  {"type":"bet.put","reason":"Accept proposal E-50.","sourceIds":["E-50"],
+   "value":{"id":"B-RANT","kind":"outcome","rootId":"G1","targetNodeId":"P1","scopeNodeIds":["P1","F1"],"title":"A peer gets their idea out",
+    "hypothesis":"Starting from a rant gets a peer closer to what they mean than their usual assistant.","outcome":"A peer recognises the draft as what they meant.",
+    "protocol":{"task":"","baseline":"","successCriterion":"","questions":[],"metrics":[]},
+    "dueAt":null,"phase":"explore","planVersion":1,"startSeq":0,"nextAction":"Explore what each row needs before Saturday.","review":null}},
+  {"type":"deliverable.put","reason":"Accept proposal E-50.","sourceIds":["E-50"],"value":{"id":"D-RANT-P","betId":"B-RANT","title":"A peer with a real idea to write up","spec":{"kind":"person","audience":"","candidate":"","outreach":"","sessionTime":null},"acceptance":[],"status":"exploring","tickets":[],"selectedArtifactIds":[],"readyEvidenceIds":[]}},
+  {"type":"deliverable.put","reason":"Accept proposal E-50.","sourceIds":["E-50"],"value":{"id":"D-RANT-C","betId":"B-RANT","title":"A way to show what changes for them","spec":{"kind":"communication","understand":"","feel":"","story":"","format":""},"acceptance":[],"status":"exploring","tickets":[],"selectedArtifactIds":[],"readyEvidenceIds":[]}},
+  {"type":"deliverable.put","reason":"Accept proposal E-50.","sourceIds":["E-50"],"value":{"id":"D-RANT-F","betId":"B-RANT","title":"A rant-to-draft flow they can use","spec":{"kind":"flow","steps":[],"solutions":[]},"acceptance":[],"status":"exploring","tickets":[],"selectedArtifactIds":[],"readyEvidenceIds":[]}},
+  {"type":"deliverable.put","reason":"Accept proposal E-50.","sourceIds":["E-50"],"value":{"id":"D-RANT-A","betId":"B-RANT","title":"An ask that shows whether they would come back","spec":{"kind":"cta","ask":"","behaviorToObserve":""},"acceptance":[],"status":"exploring","tickets":[],"selectedArtifactIds":[],"readyEvidenceIds":[]}},
+  {"type":"ack","reportId":"E-50","disposition":"applied","summary":"B-RANT committed as proposed: one-liner hypothesis and four exploring rows."}
+]}
+```
+
+## A sharper outcome bet B-SAT (after exploring)
 
 | Field | Definition |
 |---|---|
@@ -31,7 +69,7 @@ Do not over-specify how BEH/CAP/evaluation works. The claim may need narrowing i
 
 Target P1/F1, supports D-FLOW. Claim: choosing consequential questions rather than a fixed number improves intent brief quality without adding unnecessary effort. Test two variants on the same small set of representative rants; review which answers changed the brief, count clarification turns and note unresolved meaning. Artifact deliverable: question-strategy prototype and comparison. This is internal evidence until tried with users.
 
-The bet manager writes the proposal with a stable bet ID and one artifact row, then runs `bin/org submit b-quest.json`. `planVersion` and `startSeq` are placeholders the server overwrites on commit.
+The bet manager writes the proposal with a stable bet ID and one artifact row with its one-liner `title`, then runs `bin/org submit b-quest.json`. `planVersion` and `startSeq` are placeholders the server overwrites on commit.
 
 <!-- schema: Report -->
 ```json
@@ -49,7 +87,7 @@ The bet manager writes the proposal with a stable bet ID and one artifact row, t
     "dueAt": null, "phase": "explore", "planVersion": 1, "startSeq": 0, "nextAction": "Build rough comparison.", "review": null
   },
   "deliverables": [
-    {"id": "D-QUEST", "betId": "B-QUEST",
+    {"id": "D-QUEST", "betId": "B-QUEST", "title": "Two question strategies to compare",
      "spec": {"kind": "artifact", "desiredOutput": "Two comparable question strategy prototypes", "approach": "Test on same fixture rants", "format": "Prototype and review"},
      "acceptance": ["Comparison preserves input and records changes in output."],
      "status": "exploring", "tickets": [], "selectedArtifactIds": [], "readyEvidenceIds": []}
@@ -68,7 +106,7 @@ If the proposal (fixture report `E-12`) is accepted, the tree manager commits th
     "protocol":{"task":"Compare two question variants on identical fixture rants.","baseline":"Fixed-question variant","successCriterion":"Review consequential differences in brief and count turns; no user-value claim.","questions":[],"metrics":[]},
     "dueAt":null,"phase":"explore","planVersion":1,"startSeq":0,"nextAction":"Build rough comparison.","review":null}},
   {"type":"deliverable.put","reason":"Accept proposal E-12.","sourceIds":["E-12"],
-   "value":{"id":"D-QUEST","betId":"B-QUEST","spec":{"kind":"artifact","desiredOutput":"Two comparable question strategy prototypes","approach":"Test on same fixture rants","format":"Prototype and review"},
+   "value":{"id":"D-QUEST","betId":"B-QUEST","title":"Two question strategies to compare","spec":{"kind":"artifact","desiredOutput":"Two comparable question strategy prototypes","approach":"Test on same fixture rants","format":"Prototype and review"},
     "acceptance":["Comparison preserves input and records changes in output."],"status":"exploring","tickets":[],"selectedArtifactIds":[],"readyEvidenceIds":[]}},
   {"type":"ack","reportId":"E-12","disposition":"applied","summary":"B-QUEST committed with one artifact row supporting D-FLOW."}
 ]}
