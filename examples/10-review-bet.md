@@ -41,3 +41,14 @@ The reviewer submits this as a `review` report (`bin/org submit review.json`) on
 ```
 
 If there had been strong evidence meeting the scoped human criterion, propose climbing to the next parent problem (for example, independent repeated use) and explain what remains to verify at that level. A successful outcome bet does not prove every ancestor. A rejected bet can close and yield a better hypothesis. A premature review that declares “we won; all nodes verified” or overwrites the prior plan is a failure.
+
+## Execution context is progress, not evidence
+
+The reviewer's start prompt lists the bet's results sheet and, per deliverable, its one-liner, status, Linear project, observed ticket states and work report IDs. Use them to say what was built (in the "Recommended tree changes:" text and the handoff), never as `evidenceIds`: a `supported` or `rejected` review that cites only a work report or a ticket state is refused at `bin/org submit`.
+
+## Supported and rejected, in one line each
+
+- **Supported** (fictional): an unassisted participant met F2's criterion for one task. Recommend F2 `supported` with its `verificationScope` narrowed to that participant and task, parents unchanged; the handoff climbs to P2 (does it hold for a second person, timed?).
+- **Rejected** (fictional): the participant found the questions beside the point. Recommend F1 keeps its stage, its `context` records the failed question set as a candidate that did not work, and nothing is `invalidated`; the handoff carries a refined hypothesis for the same problem.
+
+Either way the tree manager stores the review verbatim, applies the stage changes and closes only this bet in one batch; the page then shows the handoff behind **Copy next-bet prompt**, which binds a fresh bet-manager session to a new bet ID and asks for a one-liner hypothesis with one-liner exploring deliverables.

@@ -56,3 +56,7 @@ Before: F1.stage = `framed`, criterion = “user confirms brief captures intende
 After: F1.stage = `prototyped`, context notes actual artifact v1 and internal fixture checks, evidenceIds includes E-24. Rationale: internal artifact exists; no human confirmation yet. Do not change criterion to “API returns a string” merely to mark the node green.
 
 Later: P02 struggled because questions repeated information already in the rant. Add contradictory observation ID to P1, revise candidate approach or narrow confidence. If P1 had previously been verified for a specific sample, preserve that history and explicitly reopen/narrow scope when new evidence challenges it. A failed question strategy is not proof that clarification is unnecessary.
+
+## What was implemented, after a review
+
+When the review arrives, the tree manager reads the bet's work reports and ticket states for what was built. It writes that into the node's `context` or `candidateSolution` and lists those reports in the change's `sourceIds`; the stage moves only on the run's observations. If the verdict is rejected, the problem keeps its stage and the failed candidate is recorded, because a failed solution does not invalidate the problem.
