@@ -101,7 +101,7 @@ Read-back, before writing anything: “Your messages say the brief file is what 
 }
 ```
 
-On the page F1 now reads prototyped, and G1 shows how far its branches have come from that one artifact. A bad codebase read frames a node from Claude's summary of the code, marks F1 supported because tests pass, or quotes a message without its file and line.
+On the page F1 now reads prototyped, and G1 shows how far its branches have come from that one artifact. Without git history, version the artifact by a content hash of the file. Code the user's own messages reject (say, a web UI they said they do not want yet) is not adopted into any node; name it in the read-back and the ack instead. A bad codebase read frames a node from Claude's summary of the code, marks F1 supported because tests pass, or quotes a message without its file and line.
 
 ## Bad seed (negative example)
 
