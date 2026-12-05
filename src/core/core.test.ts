@@ -292,6 +292,7 @@ describe('bets', () => {
     const project = { id: 'P-DRE-1', url: 'https://linear.app/x/project/p', name: 'Flow' };
     expect(expectOrg(() => run(SEED, TM, [{ type: 'deliverable.put', value: { ...flow, status: 'implementing', tickets: [ticket] }, reason: 'x', sourceIds: [] }]), 'invalid').message).toMatch(/Linear project/);
     expect(expectOrg(() => run(SEED, TM, [{ type: 'deliverable.put', value: { ...flow, status: 'implementing', linearProject: project }, reason: 'x', sourceIds: [] }]), 'invalid').message).toMatch(/tickets/);
+    expect(expectOrg(() => run(SEED, TM, [{ type: 'deliverable.put', value: { ...flow, title: ' ', status: 'implementing', linearProject: project, tickets: [ticket] }, reason: 'x', sourceIds: [] }]), 'invalid').message).toMatch(/one-liner/);
     const ok = run(SEED, TM, [{ type: 'deliverable.put', value: { ...flow, title: 'The flow a peer walks', status: 'implementing', linearProject: project, tickets: [ticket] }, reason: 'project specified, tickets made', sourceIds: [] }]).state;
     expect(ok.deliverables.find(d => d.id === 'D-FLOW')).toMatchObject({ status: 'implementing', linearProject: project, title: 'The flow a peer walks' });
     expect(expectOrg(() => run(SEED, TM, [{ type: 'bet.put', value: { ...sat, phase: 'execute' }, reason: 'x', sourceIds: [] }]), 'invalid').message).toMatch(/results sheet/);

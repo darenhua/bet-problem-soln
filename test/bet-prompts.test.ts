@@ -79,10 +79,10 @@ describe('new-bet prompt', () => {
 describe('explore prompt', () => {
   it('reads prototypes as code (what exists) and the user turns of their transcripts (intent), quoted with their source', () => {
     const p = renderStartPrompt(SEED, { role: 'bet-manager', purpose: 'explore', workspacePath: WS, orgBin, betId: 'B-SAT' });
-    expect(p).toContain('~/.claude/projects/');
-    expect(p).toMatch(/"type":"user"/);
-    expect(p).toMatch(/tool_result/);
-    expect(p).toMatch(/isCompactSummary/); // compaction summaries are Claude's words in a user line
+    // One transcript reader for both managers: scripts/user-turns.mjs beside bin/org (it drops compaction summaries, plugin wakes, tool results).
+    expect(p).toContain('node /abs/organizer/scripts/user-turns.mjs <path>');
+    expect(p).toMatch(/tool results/);
+    expect(p).toMatch(/compaction summaries/);
     expect(p).toMatch(/context report/);
     expect(p).toMatch(/plan_patch/);
   });

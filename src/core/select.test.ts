@@ -506,3 +506,12 @@ describe('renderStartPrompt', () => {
     expect(p.length).toBeLessThan(1600);
   });
 });
+
+describe('specSummary of a one-liner deliverable', () => {
+  it('shows only written fields, never bare labels', async () => {
+    const { specSummary } = await import('./select');
+    expect(specSummary({ kind: 'communication', understand: '', feel: '', story: '', format: '' })).toBe('not specified yet');
+    expect(specSummary({ kind: 'person', audience: '', candidate: '', outreach: '', sessionTime: null })).toBe('not specified yet');
+    expect(specSummary({ kind: 'communication', understand: 'meaning kept', feel: '', story: '', format: 'demo' })).toBe('Understand: meaning kept; Format: demo');
+  });
+});

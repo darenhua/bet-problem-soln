@@ -631,6 +631,8 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
         if (old && old.betId !== v.betId) invalid(`deliverable ${v.id}: betId is immutable`);
         if (v.status !== 'exploring' && old?.status !== v.status && (!v.linearProject || v.tickets.length === 0))
           invalid(`deliverable ${v.id}: exploring ends when its Linear project is specified and its tickets are made (linearProject and at least one ticket)`);
+        if (v.status !== 'exploring' && old?.status !== v.status && !v.title.trim())
+          invalid(`deliverable ${v.id}: give it its one-liner title before it leaves exploring`);
         if (old) next.deliverables = next.deliverables.map(d => (d.id === v.id ? clone(v) : d));
         else next.deliverables.push(clone(v));
         editedBets.add(v.betId);

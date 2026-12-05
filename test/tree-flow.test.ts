@@ -42,9 +42,11 @@ describe('tree-manager start prompt', () => {
     expect(p).toContain('cd /repo && bin/org submit <report.json>');
   });
 
-  it('other roles get neither line', () => {
-    const p = renderStartPrompt(base(), { role: 'bet-manager', workspacePath: WS, orgBin: ORG, betId: 'B-SAT' });
+  it('other roles get neither line (the bet manager reads prototypes with the same helper, but only when exploring)', () => {
+    const p = renderStartPrompt(base(), { role: 'bet-manager', purpose: 'refine-plan', workspacePath: WS, orgBin: ORG, betId: 'B-SAT' });
     expect(p).not.toContain('user-turns.mjs');
+    expect(p).not.toContain('Codebase:');
+    expect(renderStartPrompt(base(), { role: 'bet-manager', purpose: 'explore', workspacePath: WS, orgBin: ORG, betId: 'B-SAT' })).toContain('/opt/organizer/scripts/user-turns.mjs');
   });
 });
 

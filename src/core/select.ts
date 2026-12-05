@@ -73,13 +73,18 @@ export function observationText(o: Observation): string {
 }
 
 export function specSummary(s: Spec): string {
+  // A one-liner bet starts with empty spec fields: show only what is written, never bare labels.
+  const f = (label: string, v: string | null | undefined) => (v && v.trim() ? `${label}${v}` : '');
+  const join = (...xs: string[]) => xs.filter(Boolean).join('; ');
+  let out: string;
   switch (s.kind) {
-    case 'person': return `${s.audience}${s.candidate ? ` — candidate: ${s.candidate}` : ' — no candidate yet'}${s.sessionTime ? ` — session ${s.sessionTime}` : ''}; outreach: ${s.outreach}`;
-    case 'communication': return `Understand: ${s.understand} Feel: ${s.feel} Story: ${s.story} Format: ${s.format}`;
-    case 'flow': return `${s.steps.join(' → ')}${s.solutions.length ? `; solutions: ${s.solutions.map((x) => `${x.nodeId}: ${x.approach}`).join('; ')}` : ''}`;
-    case 'cta': return `Ask: ${s.ask} Observe: ${s.behaviorToObserve}`;
-    case 'artifact': return `${s.desiredOutput}; approach: ${s.approach}; format: ${s.format}`;
+    case 'person': out = join(f('', s.audience), f('candidate: ', s.candidate), f('session ', s.sessionTime), f('outreach: ', s.outreach)); break;
+    case 'communication': out = join(f('Understand: ', s.understand), f('Feel: ', s.feel), f('Story: ', s.story), f('Format: ', s.format)); break;
+    case 'flow': out = join(s.steps.filter((x) => x.trim()).join(' → '), s.solutions.length ? `solutions: ${s.solutions.map((x) => `${x.nodeId}: ${x.approach}`).join('; ')}` : ''); break;
+    case 'cta': out = join(f('Ask: ', s.ask), f('Observe: ', s.behaviorToObserve)); break;
+    case 'artifact': out = join(f('', s.desiredOutput), f('approach: ', s.approach), f('format: ', s.format)); break;
   }
+  return out || 'not specified yet';
 }
 
 export const betClaim = (b: Bet): string => (b.kind === 'outcome' ? b.outcome : b.outputGoal);
@@ -748,7 +753,7 @@ function reviewDeliverableLine(d: ReviewDeliverable): string {
 const SHAPE_VAGUE = `Start vague: a one-line hypothesis and, per deliverable, a one-liner \`title\` of what the experiment needs from it (an outcome bet: one each of person, communication, flow and cta; an output bet: one artifact), every row status exploring with its spec fields left empty and an empty protocol. Exploration sharpens them later.`;
 
 /** How both managers read an exploration prototype: code is what exists, the user's own turns are the intent. */
-const READ_PROTOTYPES = `Read each prototype two ways. Its code shows what exists, never the intent. The user's own messages in the Claude Code sessions that built it are the intent: ~/.claude/projects/<the session's cwd with every character other than a letter or digit as ->/*.jsonl (list that folder and match the prototype's path or worktree); user turns are lines with "type":"user" and no "isMeta", "isSidechain" or "isCompactSummary", whose content is a string or "text" blocks, not a tool_result, minus wrappers such as <task-notification> or <local-command-stdout>. Claude's replies show what was built, not what was meant. Quote the user's words in a context report (refs: the .jsonl path; for the tree manager when they bear on a node), and turn them into sharper one-liners: a plan_patch, or a revised bet_proposal while the bet is still pending.`;
+const readPrototypes = (turns: string) => `Read each prototype two ways. Its code shows what exists, never the intent. The user's own messages in the Claude Code sessions that built it are the intent: list them with ${turns} (it keeps only what the user typed, skipping plugin wakes, hook feedback, compaction summaries, subagent turns and tool results, each with its file:line). Claude's replies show what was built, not what was meant. Quote the user's words in a context report (refs: the file:line; for the tree manager when they bear on a node), and turn them into sharper one-liners: a plan_patch, or a revised bet_proposal while the bet is still pending.`;
 
 /** A path as one shell word: bare when it has only safe characters, else single-quoted. */
 function shellWord(p: string): string {
@@ -786,11 +791,11 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
   L.push(role === 'tree-manager'
     ? `Write: ${org('apply <batch.json>')} (expectedRevision required; ack each report you reconcile). Pending reports: ${org('pending')}. Preserve the user's rant, each correction and each quoted message as a context report first: ${org('submit <report.json>')}.`
     : `Report: write the report JSON, then run ${org('submit <report.json>')}. Only the tree manager changes canonical state.`);
+  // The user-turns helper ships beside bin/org; without orgBin the workspace is the organizer repo.
+  const turns = input.orgBin
+    ? `node ${shellWord(input.orgBin.replace(/\/bin\/org$/, '/scripts/user-turns.mjs'))} <path>`
+    : `cd ${shellWord(ws)} && node scripts/user-turns.mjs <path>`;
   if (role === 'tree-manager') {
-    // The helper ships beside bin/org; without orgBin the workspace is the organizer repo.
-    const turns = input.orgBin
-      ? `node ${shellWord(input.orgBin.replace(/\/bin\/org$/, '/scripts/user-turns.mjs'))} <path>`
-      : `cd ${shellWord(ws)} && node scripts/user-turns.mjs <path>`;
     L.push(`Codebase: when the user says "read my codebase at <path>", read the code there as what exists (an artifact entry, at most prototyped), and list the user's own messages from that repo's Claude Code sessions with ${turns}; those messages are the intent: quote each one you rely on in a context report with its file:line, then propose the tree change and apply it only once the user accepts. Code and Claude's replies show what was built, never the user's intent.`);
   }
   const skills = ROLE_SKILLS[role];
@@ -844,7 +849,7 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
       L.push(`Task: explore bet ${betId ?? '?'} with explore-bet: find out how its deliverables will let us run an experiment with real users that collects the results we want, to sharpen or invalidate the hypothesis. Work backward from the person, prototype or read prototypes, and submit each meaningful discovery (prototype_review / plan_patch / context).`);
       if (shown) L.push(`Hypothesis: ${shown.hypothesis || '(none yet)'}\nDeliverables:\n${rows.map((d) => `- ${deliverableLine(d)}`).join('\n') || '- none'}`);
       if (proposed) L.push(`Bet ${betId} is still a pending proposal (${proposed.reportId}): revise it with a bet_proposal of the same id, not a plan_patch, until the tree manager commits it.`);
-      L.push(READ_PROTOTYPES);
+      L.push(readPrototypes(turns));
       L.push(`To finish exploring, follow specify-deliverables: link the bet to a Linear initiative (DREAM) with an explore project for explore tickets, publish the empty results sheet as a Claude artifact, and give each deliverable its Linear project and tickets; report every id and URL in a plan_patch. A deliverable leaves exploring only with its project and tickets; an outcome bet leaves explore only with its results sheet.`);
       break;
     }

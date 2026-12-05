@@ -194,3 +194,29 @@ a timestamp it drops it only if the newest `ticket_state` report for that ticket
   `prototype_review` report or `artifact` / `artifact_review` entry scoped to it (scope `betId`, or a deliverable of
   it). A `review` report never counts: it is the verdict, not evidence for it. Another bet's evidence
   may be cited beside it but never decides the verdict. Node promotion has no such rule (the skills own it).
+
+## Linear model and the four flows (2026-12-05); these supersede the lines above where they differ
+
+- **Bet = Linear initiative.** `Bet.linearInitiative {id,url,name}`; Linear puts only projects under an initiative, so the
+  bet's explore tickets live in `Bet.exploreProject {id,url,name}` ("<bet title> · explore") as `Bet.exploreTickets`.
+  `Bet.resultsSheetUrl` is the Claude artifact URL of the bet's empty results sheet. These are links: changing them never
+  bumps `planVersion`. Concurrent bets each have their own initiative (no cycles).
+- **Deliverable = Linear project.** `Deliverable.title` is its one-liner, `Deliverable.linearProject {id,url,name}` the
+  project holding its `tickets`. Status is `exploring | implementing | ready`; old data's `specified` reads as `implementing`.
+- **Transitions the reducer refuses** (at `apply`, and at `submit` for a `bet_proposal` / `plan_patch` that could never be
+  committed): a deliverable leaving `exploring` without its `linearProject`, at least one ticket and a non-empty `title`; an
+  outcome bet moving from `explore` to `execute` or `review` without `resultsSheetUrl`. A new bet starts in `explore`, and a
+  bet may be proposed with one-liners only (titles, empty spec fields, empty protocol).
+- **Carrier.** The bet manager reports every Linear id/URL and the results sheet in a `plan_patch` (`patch` for the bet's
+  fields, `deliverables[]` for each row); the tree manager applies it with `bet.put` / `deliverable.put`.
+- **`/org-sync`** also lists each tracked project's issues (`list_issues {project}`): a deliverable binding tracks its
+  project, a bet binding every deliverable project plus the explore project. A ticket found in a project but not linked is
+  submitted once as a `context` report (dedupe key `linear-discovered:<project>:<ticket>`), then every tracked ticket is
+  read with `get_issue`. Creates of a project, an initiative or a ticket in a project are recorded as `context` reports.
+- **Results and reviews** must be scoped to an existing bet; a `supported` / `rejected` review must cite evidence from
+  that bet at submit. For `bet-manager --purpose next-bet`, `betId` is the previous bet: the prompt attaches `<new-bet-id>`.
+- **Transcripts.** Both managers read the user's own messages from a prototype's Claude Code sessions with
+  `scripts/user-turns.mjs <repo>` (beside `bin/org`): those are intent; code and Claude's replies only show what exists.
+- **Page.** The tree shows each node's stage ladder and what its branch has reached; the bet list shows proposed bets;
+  each bet has the outcome bet tracker (initiative, results sheet, explore project, and per deliverable its one-liner,
+  pipeline step, project and nested tickets with their latest Linear status, done/total) and the review/handoff section.

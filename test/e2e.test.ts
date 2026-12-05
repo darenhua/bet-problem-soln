@@ -94,7 +94,7 @@ describe('phase 07: complete loop through server + CLI', () => {
     const flowRow = state().deliverables.find(d => d.id === 'D-F')!;
     await apply([
       { type: 'entry.add', scope: { betId: 'B-O1' }, data: { kind: 'artifact_review', artifactId, observations: 'consequential questions changed the draft', decision: 'accept', nextChange: 'none' } },
-      { type: 'deliverable.put', value: { ...flowRow, status: 'implementing', linearProject: { id: 'FIXTURE-P1', url: 'https://linear.example/project/fixture-p1', name: 'Intent brief' }, selectedArtifactIds: [artifactId], tickets: [{ id: 'FIXTURE-201', url: 'https://linear.example/FIXTURE-201', title: 'Intent brief prototype', nodeIds: ['F1'] }] }, reason: 'adopt questions v1; ticket created by bet manager', sourceIds: [pr.entryId, artifactId] },
+      { type: 'deliverable.put', value: { ...flowRow, title: 'The rant → questions → draft flow a peer walks', status: 'implementing', linearProject: { id: 'FIXTURE-P1', url: 'https://linear.example/project/fixture-p1', name: 'Intent brief' }, selectedArtifactIds: [artifactId], tickets: [{ id: 'FIXTURE-201', url: 'https://linear.example/FIXTURE-201', title: 'Intent brief prototype', nodeIds: ['F1'] }] }, reason: 'adopt questions v1; ticket created by bet manager', sourceIds: [pr.entryId, artifactId] },
       { type: 'ack', reportId: pr.entryId, disposition: 'applied', summary: 'artifact adopted into D-F' },
     ]);
     expect(state().bets.find(b => b.id === 'B-W1')!.planVersion).toBe(2); // selected artifacts are material design
