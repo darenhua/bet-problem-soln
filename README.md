@@ -1,4 +1,48 @@
-# Build Organizer v3
+# Organizer v3
+
+## Run it
+
+Everything is local. The workspace is this folder; `.organizer/` is git-ignored.
+
+```sh
+pnpm install
+pnpm build                          # the UI, served from dist/
+bin/org init                        # creates an empty .organizer/
+bin/org serve                       # single-writer server and UI on http://localhost:4317 (keep it running)
+```
+
+Start each role session by hand, with the messenger mod loaded:
+
+```sh
+claude --plugin-dir plugin
+```
+
+Then attach each session in Claude Code:
+
+```
+/org-attach tree-manager
+/org-attach bet-manager B-XXX
+/org-attach execution B-XXX D-XXX
+/org-attach reviewer B-XXX
+```
+
+- **First session.** Copy the seed prompt with `bin/org prompt tree-manager --purpose seed --text` and paste it with your rant into the tree-manager session. The page has the same prompt behind its copy buttons.
+- **Commit the tree.** The tree manager proposes a seed tree and waits for your corrections. It applies the tree only after you accept it.
+- **After that.** The page shows pending reports, follow-ups, the tree and the bets. Copy any role's start prompt from there.
+- **Linear.** Ticket work goes through the Linear MCP already connected in Claude Code. The mod turns ticket transitions into reports.
+- **If the mod is not loaded,** the fallback is manual: `bin/org submit report.json`, then `/org-sync` or `bin/org sync`.
+
+Checks:
+
+```sh
+pnpm test            # core, shell, selectors, skills/examples, end-to-end loop
+pnpm typecheck
+pnpm test:plugin     # validates the mod and runs its tests (claude plugin test)
+```
+
+Docs: `docs/CONTRACTS.md` (seams), `docs/LINEAR-MCP.md` (verified Linear calls), `docs/SPIKE.md` (mod spike), `docs/COVERAGE.md` (spec ↔ tests), `plugin/README.md` (the mod).
+
+## How it was specified
 
 Start with [SPEC.md](SPEC.md). It replaces v2 and is the implementation contract. Copy this folder into a new or existing local repository and give the following prompt to Claude Code:
 

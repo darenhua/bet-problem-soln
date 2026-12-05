@@ -23,6 +23,8 @@
 | Success | Proposed: on an initial comparable task, participant completes it and rates fidelity at least as high with less effort; predeclare how effort is assessed before running |
 | Phase | explore, due Saturday; participant and baseline not yet confirmed |
 
+Question and metric IDs need only be unique within one bet's protocol, so Q1 here names B-SAT's Q1; another bet may have its own Q1. A bet prefix such as SAT-Q1 helps readability when several bets are discussed together; this fixture keeps Q1–Q3 and M1–M3 because later examples cite them.
+
 Do not over-specify how BEH/CAP/evaluation works. The claim may need narrowing if the learning component is not feasible by delivery. Make that a deliberate, versioned decision.
 
 ## Parallel output bet B-QUEST

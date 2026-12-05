@@ -13,7 +13,7 @@ Explore the cheapest artifacts that resolve the most important uncertainties; cr
 Submit a `prototype_review` report per artifact version with reaction, concrete discovery and next change; distinguish internal rehearsal from target-user evidence. Preserve discarded prototypes as learning.
 
 ## Reconcile
-Submit `plan_patch` reports on the current planVersion and `context` reports for discoveries that affect tree nodes, with source references; flag stale plans rather than overwriting another session. Then read the new canonical state with `bin/org read`.
+While the bet is still a pending proposal, submit a revised `bet_proposal` with the same bet ID, naming the report it replaces in `reason`, or a `context` report naming the change, and never a `plan_patch`; once the bet is committed, submit `plan_patch` reports on the current planVersion. Submit `context` reports for discoveries that affect tree nodes, with source references, and flag stale plans rather than overwriting another session; then read the new canonical state with `bin/org read`.
 
 ## Examples
 Read [the worked example](../../../examples/07-explore-bet.md) when this task matches; field shapes are in [types.ts](../../../src/core/types.ts) and commands in [CONTRACTS.md](../../../docs/CONTRACTS.md).

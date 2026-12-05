@@ -41,7 +41,7 @@ The tree manager freezes it and acks the request in one batch. The new run entry
 | E-54 metric M2 | value=4, baselineValue=null | counted turns, no comparable baseline |
 | E-56 metric M3 | value=4, baselineValue=null | participant rating; normal assistant not rated |
 | E-57 bug | Revision button froze once; refresh recovered; reproduction not known | observed, consequence: interrupted flow |
-| E-58 wow | Participant asked if feedback could be reused for another piece | observed question, not proof of actual delight or reuse |
+| E-58 other | Participant asked if feedback could be reused for another piece | observed; a new question, not in the frozen protocol, so `other`; not proof of actual delight or reuse |
 | E-59 question Q1 | Revised draft closer to intended audience/meaning (paraphrase) | participant_said |
 | E-60 question Q2 | null; not directly asked | unknown; operator's judgment is not participant's answer |
 | E-61 question Q3 | null; forgotten | unknown |
@@ -73,4 +73,4 @@ The manager materializes each observation as its own entry and acks the results 
 ]}
 ```
 
-The actual report includes **all** observations and full raw notes, not just these three illustrative items. The manager assigns persistent entry IDs. No external source text is invented; preserve deidentified original wording and distinguish paraphrase. A later discovered timing record may supersede the null metric with an attributed source, not silently edit history. The reviewer does not issue a verdict until evidence is persisted.
+The actual report includes **all** observations and full raw notes, not just these three illustrative items. The manager assigns persistent entry IDs. No external source text is invented; preserve deidentified original wording and distinguish paraphrase. A later discovered timing record may supersede the null metric with an attributed source, not silently edit history. The reviewer does not issue a verdict until the results report is persisted. If the tree manager has not yet turned it into observations, the review cites the results report (`E-62`) and `RUN-1` as evidence and does not wait.

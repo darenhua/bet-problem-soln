@@ -2,6 +2,8 @@
 
 All examples describe a fictional writing-agent hackathon campaign. They illustrate the *organizer*, not writing-agent requirements or actual experiments. IDs are short fixture IDs, not actual tickets or customer identities. Numbers are intentionally fictional. In real runs use stable generated IDs and actual sources. BEH, CAP and Jev remain undefined until the user explains them. Each example is linked from its corresponding SKILL.md; do not load all ten into every agent turn.
 
+**Warning: every fact in these examples is fictional and must never be copied.** That includes plan versions, stages, evidence, IDs such as RUN-1 and E-51, and question wording. Read the real workspace with `bin/org read` instead.
+
 1. [Seed master tree](01-seed-master-tree.md)
 2. [Write problem node](02-write-problem-node.md)
 3. [Reconcile reports and user correction](03-reconcile-tree.md)

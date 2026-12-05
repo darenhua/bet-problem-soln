@@ -18,11 +18,13 @@ G1 [goal, framed] Communicate meaningful ideas faithfully with less effort
 └─ P4 [subproblem, framed] Improve writing using accumulated feedback
 ```
 
+Do not copy this outline's structure or wording. A real tree follows the user's own rant, uses the fewest meaningful problems, and adds a flow or system only where the rant needs one, not under every bullet.
+
 The root describes the human value, not a chatbot feature. P1 and P2 are required for an initial before/after demonstration. P3 and P4 describe the longer-term learning mechanism; don't erase them to fit Saturday. C1 is intentionally open because how criteria are evaluated and applied is not specified. BEH/CAP/Jev are captured as unknown domain terms in context, not interpreted as architecture.
 
 ## Narrow path
 
-For Saturday: G1 → P2/F2, with P1/F1, P3/S1 and P4 as selected scope if the claim explicitly includes reusable feedback; cut any extra infrastructure that is not needed to test a real writing task. A baseline generic assistant, one participant, one meaningful draft and one feedback/revision cycle are a possible test. The human decides the exact claim.
+For Saturday: G1 → P2/F2, with P1/F1, P3/S1 and P4 as selected scope if the claim explicitly includes reusable feedback; cut any extra infrastructure that is not needed to test a real writing task. A baseline generic assistant, one participant, one meaningful draft and one feedback/revision cycle are a possible test. The human decides the exact claim. This slice lives only in the read-back; no node field holds it.
 
 ## Commit the accepted outline
 
@@ -33,7 +35,7 @@ First preserve the raw rant as a report (`bin/org submit rant.json`); it becomes
 {"kind":"context","text":"Seed rant (verbatim): I want to build a writing agent that turns rants and conversations into structured, purposeful communication. ... BEH and CAP matter but I'll define them later. ...","refs":[]}
 ```
 
-After the user accepts the outline, the tree manager applies every node in one batch (`bin/org apply seed.json`). Two nodes are shown; the other seven follow the same shape in the same `commands` list.
+The tree manager then proposes the outline and reads it back. If the user corrects it, the correction becomes another `context` report (say `E-2`), and the next proposed batch is a new full batch on the current revision with a fresh `requestId`, citing `E-1` and `E-2` in `sourceIds`. Nothing is applied until the user accepts. Then the tree manager applies every node in one batch (`bin/org apply seed.json`) and acks every report it handled, one ack per report. Two nodes are shown; the other seven follow the same shape in the same `commands` list.
 
 <!-- schema: ApplyBatch -->
 ```json
@@ -56,7 +58,8 @@ After the user accepts the outline, the tree manager applies every node in one b
       "context":"Natural rants and conversation; which questions matter remains unknown.",
       "candidateSolution":"Explore asking consequential questions.","dependsOnIds":[],
       "criterion":"Representative users confirm intent is captured and can proceed without burdensome clarification.",
-      "verificationScope":"Initial pilot; refine criterion in a bet.","stage":"framed","evidenceIds":[]}}
+      "verificationScope":"Initial pilot; refine criterion in a bet.","stage":"framed","evidenceIds":[]}},
+    {"type":"ack","reportId":"E-1","disposition":"applied","summary":"Seed rant committed as the accepted nine-node outline under G1."}
   ]
 }
 ```
