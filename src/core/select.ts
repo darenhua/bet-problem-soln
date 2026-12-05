@@ -684,8 +684,15 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
   L.push(`Attach first: the user types /org-attach ${attachArgs} --workspace ${shellWord(ws)} as its own message (you cannot run a slash command). If it has not been typed, ask for it before you report or write.`);
   L.push(`Read state: ${org('read')} (or read ${ws}/.organizer/workspace.json, field "state"). Never edit that file.`);
   L.push(role === 'tree-manager'
-    ? `Write: ${org('apply <batch.json>')} (expectedRevision required; ack each report you reconcile). Pending reports: ${org('pending')}.`
+    ? `Write: ${org('apply <batch.json>')} (expectedRevision required; ack each report you reconcile). Pending reports: ${org('pending')}. Preserve the user's rant, each correction and each quoted message as a context report first: ${org('submit <report.json>')}.`
     : `Report: write the report JSON, then run ${org('submit <report.json>')}. Only the tree manager changes canonical state.`);
+  if (role === 'tree-manager') {
+    // The helper ships beside bin/org; without orgBin the workspace is the organizer repo.
+    const turns = input.orgBin
+      ? `node ${shellWord(input.orgBin.replace(/\/bin\/org$/, '/scripts/user-turns.mjs'))} <path>`
+      : `cd ${shellWord(ws)} && node scripts/user-turns.mjs <path>`;
+    L.push(`Codebase: when the user says "read my codebase at <path>", read the code there as what exists (an artifact entry, at most prototyped), and list the user's own messages from that repo's Claude Code sessions with ${turns}; those messages are the intent: quote each one you rely on in a context report with its file:line, then propose the tree change and apply it only once the user accepts. Code and Claude's replies show what was built, never the user's intent.`);
+  }
   const skills = ROLE_SKILLS[role];
   L.push(skills.length ? `Load skills: ${skills.join(', ')}.` : `No organizer skills: use your normal coding tools and conventions.`);
 

@@ -30,14 +30,14 @@ For Saturday: G1 → P2/F2, with P1/F1, P3/S1 and P4 as selected scope if the cl
 
 First preserve the raw rant as a report (`bin/org submit rant.json`); it becomes the source entry, here fixture `E-1`.
 
-<!-- schema: Report -->
+<!-- schema: Report; as: tree-manager; id: E-1 -->
 ```json
 {"kind":"context","text":"Seed rant (verbatim): I want to build a writing agent that turns rants and conversations into structured, purposeful communication. ... BEH and CAP matter but I'll define them later. ...","refs":[]}
 ```
 
 The tree manager then proposes the outline and reads it back. If the user corrects it, the correction becomes another `context` report (say `E-2`), and the next proposed batch is a new full batch on the current revision with a fresh `requestId`, citing `E-1` and `E-2` in `sourceIds`. Nothing is applied until the user accepts. Then the tree manager applies every node in one batch (`bin/org apply seed.json`; the batch carries no `actor`, the CLI adds it from the binding) and acks every report it handled, one ack per report. Two nodes are shown; the other seven follow the same shape in the same `commands` list.
 
-<!-- schema: ApplyBatch -->
+<!-- schema: ApplyBatch; as: tree-manager -->
 ```json
 {
   "expectedRevision": 1,
@@ -63,6 +63,45 @@ The tree manager then proposes the outline and reads it back. If the user correc
   ]
 }
 ```
+
+## Read my codebase
+
+Later the user says in the tree-manager pane: “read my codebase at ~/code/writing-agent.” Two sources, two meanings:
+
+- **Intent: the user's own messages.** `node <organizer>/scripts/user-turns.mjs ~/code/writing-agent` lists only the turns the user typed in that repo's Claude Code sessions, each with `file` and `line` (Claude's replies, tool results, hook text and plugin wakes are left out). Quote the ones that bear on the tree verbatim.
+- **What exists: the code.** Read it to learn what was built. Claude's reply in the same transcript, “Done: the brief now preserves intent”, is a claim about the code, not intent and not evidence; neither is a passing unit test of a human claim.
+
+The quotes become a `context` report first, so they have a source ID (fixture `E-2`):
+
+<!-- schema: Report; as: tree-manager; id: E-2 -->
+```json
+{"kind":"context","text":"User's own messages in ~/code/writing-agent sessions (verbatim). s1.jsonl:14 (2026-11-28): \"the questions should only be ones whose answer would change the draft\". s2.jsonl:3 (2026-12-01): \"I don't care about a UI yet, the brief file is what I review and correct\". Code read at commit 3f2a91c: src/brief.ts turns a rant into at most three questions and writes brief.md; no user has run it.","refs":[{"label":"s1.jsonl:14","uri":"/home/u/.claude/projects/-home-u-code-writing-agent/s1.jsonl#L14"},{"label":"s2.jsonl:3","uri":"/home/u/.claude/projects/-home-u-code-writing-agent/s2.jsonl#L3"},{"label":"src/brief.ts@3f2a91c","uri":"/home/u/code/writing-agent/src/brief.ts"}]}
+```
+
+Read-back, before writing anything: “Your messages say the brief file is what you review, and questions must change the draft; P1 already says that, so it stays. The code has a working brief generator, so F1 can move to prototyped with the code as its artifact; no one has used it, so nothing goes past prototyped. Accept?” The user accepts, so one batch records the code as an artifact entry and cites it by label. Had the user declined, the tree manager would ack `E-2` `recorded` and change nothing.
+
+<!-- schema: ApplyBatch; as: tree-manager -->
+```json
+{
+  "expectedRevision": 3,
+  "requestId": "codebase-writing-agent-1",
+  "commands": [
+    {"type":"entry.add","scope":{"rootId":"G1","nodeId":"F1"},"as":"$code",
+     "data":{"kind":"artifact","label":"Intent-brief generator (existing code)","approach":"Rant → at most three questions → brief.md the user reviews","refs":[{"label":"src/brief.ts","uri":"/home/u/code/writing-agent/src/brief.ts","version":"3f2a91c"}]}},
+    {"type":"node.put","reason":"Read my codebase: the generator exists (artifact); the user's own messages (E-2) say the brief file is what they review. No user run, so prototyped only.","sourceIds":["E-2","$code"],
+     "value":{"id":"F1","parentId":"P1","kind":"flow","title":"Turn rant into a usable intent brief",
+      "problem":"A user needs to inspect and correct meaning before drafting.",
+      "rationale":"An explicit brief helps downstream drafting.",
+      "context":"User (E-2): the brief file is what they review and correct; no UI yet. Code at 3f2a91c writes brief.md from a rant with at most three questions; nobody has used it.",
+      "candidateSolution":"Rant → selected questions → editable intent brief.","dependsOnIds":[],
+      "criterion":"Given a real rant, participant confirms/corrects the brief and continues.",
+      "verificationScope":"Initial pilot; refine criterion in a bet.","stage":"prototyped","evidenceIds":["$code"]}},
+    {"type":"ack","reportId":"E-2","disposition":"applied","summary":"Codebase read accepted: F1 prototyped on the existing generator; P1 unchanged, it already says questions must change the draft."}
+  ]
+}
+```
+
+On the page F1 now reads prototyped, and G1 shows how far its branches have come from that one artifact. A bad codebase read frames a node from Claude's summary of the code, marks F1 supported because tests pass, or quotes a message without its file and line.
 
 ## Bad seed (negative example)
 

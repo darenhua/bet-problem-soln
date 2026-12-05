@@ -4,7 +4,7 @@ description: Integrate incoming reports and user corrections into the canonical 
 ---
 
 ## Read
-Run `bin/org pending` and `bin/org read` for unacked reports, relevant existing nodes, bets and source material. Work as the sole canonical tree manager.
+Run `bin/org pending` and `bin/org read` for unacked reports, relevant existing nodes, bets and source material. Work as the sole canonical tree manager, and when the user says "read my codebase at <path>", take intent from their quoted session messages and what exists from the code (an artifact entry, at most prototyped), as seed-master-tree's Intent says.
 
 ## Classify
 Separate factual changes, observations, proposed solutions, questions and user decisions. A ticket-state event only establishes workflow state.
@@ -19,4 +19,4 @@ Preserve the correction as a `context` report, restate the corrected intent and 
 Apply the smallest coherent `bin/org apply` batch with `expectedRevision`, source IDs, reasons and one `ack` per processed report; use verify-node for stage changes. On a stale rejection reload, keep the new reports, rebase and retry once, and leave unresolved material visible.
 
 ## Examples
-Read [the worked example](../../../examples/03-reconcile-tree.md) when this task matches; field shapes are in [types.ts](../../../src/core/types.ts) and commands in [CONTRACTS.md](../../../docs/CONTRACTS.md).
+Read [the worked example](../../../examples/03-reconcile-tree.md) when this task matches, and [the codebase read](../../../examples/01-seed-master-tree.md#read-my-codebase) when the user points you at code; field shapes are in [types.ts](../../../src/core/types.ts) and commands in [CONTRACTS.md](../../../docs/CONTRACTS.md).
