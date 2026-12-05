@@ -107,3 +107,30 @@ describe('scripts/live-checks.py setup', () => {
     expect(s.deliverables[0]).toMatchObject({ status: 'implementing', linearProject: { id: 'P-DRE-1', name: 'Dream Team' } });
   });
 });
+
+describe('a discovered ticket through the real reducer and the tracker', async () => {
+  const { discoveredReport, discoveredKey } = await import('../plugin/hooks/messenger-core');
+  const { selectBetTracker } = await import('../src/core/select');
+  it('the mod\'s context report validates, dedupes, shows as unlinked, and leaves unlinked once the manager links it', () => {
+    let s = replay08().state;
+    const bm = actorOf('bet-manager:B-SAT');
+    const p = { id: 'FIXTURE-P-11', name: 'D-FLOW · the flow', betId: 'B-SAT', deliverableId: 'D-FLOW' };
+    const listed = { ticketId: 'FIXTURE-103', url: 'https://linear.app/fixture/issue/FIXTURE-103', title: 'Handle an empty rant' };
+    const submit = { type: 'submit' as const, scope: { betId: 'B-SAT' }, payload: discoveredReport(p, listed), dedupeKey: discoveredKey(p.id, listed.ticketId) };
+    const first = reduce(s, { actor: bm, requestId: 'd1', commands: [submit] }, meta);
+    s = first.state;
+    const entry = s.entries.find((e) => e.id === first.result.entryIds[0])!;
+    expect(entry.data).toMatchObject({ kind: 'report', dedupeKey: 'linear-discovered:FIXTURE-P-11:FIXTURE-103' });
+    const again = reduce(s, { actor: bm, requestId: 'd2', commands: [submit] }, meta);
+    expect(again.result.deduped).toEqual([entry.id]);
+    const row = () => selectBetTracker(s, 'B-SAT')!.rows.find((r) => r.id === 'D-FLOW')!;
+    expect(row().unlinked).toEqual([{ ticketId: 'FIXTURE-103', reportId: entry.id, uri: listed.url }]);
+    const flow = s.deliverables.find((d) => d.id === 'D-FLOW')!;
+    s = reduce(s, { actor: actorOf('tree-manager'), expectedRevision: s.revision, requestId: 'link', commands: [
+      { type: 'deliverable.put', value: { ...flow, tickets: [...flow.tickets, { id: 'FIXTURE-103', url: listed.url, title: listed.title, nodeIds: ['F1'] }] }, reason: 'link discovered ticket', sourceIds: [entry.id] },
+      { type: 'ack', reportId: entry.id, disposition: 'applied', summary: 'FIXTURE-103 linked to D-FLOW' },
+    ] }, meta).state;
+    expect(row().unlinked).toEqual([]);
+    expect(row().tickets.map((t) => t.id)).toContain('FIXTURE-103');
+  });
+});
