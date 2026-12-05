@@ -6,6 +6,7 @@ import {
   diffValueText, entrySnippet, observationText, renderStartPrompt, selectBetDiff, selectBets, selectBetView, selectFollowups, selectPending, selectTree,
   type BetFilter, type BetView as BetViewModel, type PromptInput, type TreeRow,
 } from '../core/select';
+import { BetTracker } from './BetTracker';
 
 /** `instance` identifies the server process; older servers omit it (docs/CONTRACTS.md GET /state). */
 type StateResponse = { state: State; spool: number; workspace?: string; instance?: string; orgBin?: string };
@@ -368,43 +369,23 @@ function BetView({ state, betId, prompt, selectBet }: { state: State; betId: str
         </tbody>
       </table>
 
-      <h3>Deliverables</h3>
-      <div className="table-wrap">
-        <table className="rows">
-          <thead><tr><th>Row</th><th>Spec</th><th>Status</th><th>Tickets</th><th>Artifacts / evidence</th><th>Prompts</th></tr></thead>
-          <tbody>
-            {v.deliverables.map((d) => (
-              <tr key={d.deliverable.id}>
-                <td><strong>{d.deliverable.spec.kind}</strong><div className="muted small">{d.deliverable.id}</div></td>
-                <td>{d.summary}{d.deliverable.acceptance.length > 0 && <ul className="small acceptance">{d.deliverable.acceptance.map((a, i) => <li key={i}>{a}</li>)}</ul>}{d.supportBets.length > 0 && <div className="small muted">supported by {d.supportBets.map((s) => s.title).join(', ')}</div>}</td>
-                <td><Badge tone={`status-${d.deliverable.status}`}>{d.deliverable.status}</Badge></td>
-                <td>{d.tickets.length ? (
-                  <ul className="plain">{d.tickets.map((t) => (
-                    <li key={t.id}>
-                      <a href={t.url} target="_blank" rel="noopener noreferrer">{t.id}</a> {t.title}
-                      <div className="small">{t.latest ? <>{t.latest.name} <span className="muted">({t.latest.type})</span></> : <span className="muted">no observed status</span>}
-                        {t.reportPending && <span className="warn"> · report pending</span>}
-                        {t.workReportMissing && <span className="err"> · work report missing</span>}
-                      </div>
-                    </li>
-                  ))}</ul>
-                ) : <span className="muted">none</span>}</td>
-                <td className="small">
-                  {d.selectedArtifacts.length > 0 && <div>Adopted: {d.selectedArtifacts.map((a) => a.label ?? a.id).join(', ')}</div>}
-                  {d.readyEvidence.length > 0 && <ul className="plain">{d.readyEvidence.map((e) => <li key={e.id}><code>{e.id}</code> {e.missing ? <span className="err">missing</span> : e.snippet}</li>)}</ul>}
-                  {!d.selectedArtifacts.length && !d.readyEvidence.length && <span className="muted">none</span>}
-                </td>
-                <td>{execRow(d) ? (
-                  <div className="stack">
-                    <CopyPrompt label="Copy execution prompt" text={prompt({ role: 'execution', purpose: 'execute', betId, deliverableId: d.deliverable.id })} />
-                    {phase === 'execute' && <CopyPrompt label="Copy sync prompt" text={prompt({ role: 'execution', purpose: 'sync', betId, deliverableId: d.deliverable.id })} />}
-                  </div>
-                ) : <span className="muted small">{phase === 'closed' ? 'closed' : 'not specified yet'}</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <BetTracker state={state} betId={betId} cells={(id) => {
+        const d = v.deliverables.find((x) => x.deliverable.id === id);
+        if (!d) return {};
+        return {
+          evidence: (d.selectedArtifacts.length || d.readyEvidence.length) ? (<>
+            {d.selectedArtifacts.length > 0 && <div>Adopted: {d.selectedArtifacts.map((a) => a.label ?? a.id).join(', ')}</div>}
+            {d.readyEvidence.length > 0 && <ul className="plain">{d.readyEvidence.map((e) => <li key={e.id}><code>{e.id}</code> {e.missing ? <span className="err">missing</span> : e.snippet}</li>)}</ul>}
+            {d.supportBets.length > 0 && <div className="muted">supported by {d.supportBets.map((s) => s.title).join(', ')}</div>}
+          </>) : undefined,
+          actions: execRow(d) ? (
+            <div className="stack">
+              <CopyPrompt label="Copy execution prompt" text={prompt({ role: 'execution', purpose: 'execute', betId, deliverableId: id })} />
+              {phase === 'execute' && <CopyPrompt label="Copy sync prompt" text={prompt({ role: 'execution', purpose: 'sync', betId, deliverableId: id })} />}
+            </div>
+          ) : <span className="muted small">{phase === 'closed' ? 'closed' : 'not specified yet'}</span>,
+        };
+      }} />
 
       {v.artifacts.length > 0 && (<>
         <h3>Artifacts and reviews</h3>

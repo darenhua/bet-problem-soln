@@ -159,3 +159,16 @@ table.diff-fields { width: auto; margin: 2px 0; }
   .detail dl { grid-template-columns: 1fr; }
   .detail dt { padding-top: 6px; }
 }
+
+/* outcome bet tracker (flow 3) */
+.pipeline { list-style: none; display: flex; gap: 2px; margin: 0; padding: 0; font-size: 11px; }
+.pipeline li { padding: 1px 6px; border: 1px solid var(--line); color: var(--muted); background: #f6f6f3; }
+.pipeline li:first-child { border-radius: 10px 0 0 10px; }
+.pipeline li:last-child { border-radius: 0 10px 10px 0; }
+.pipeline li.past { color: var(--ok); }
+.pipeline li.current { background: var(--accent-soft); color: var(--accent); border-color: #c7d4f5; font-weight: 600; }
+.tracker .progress { margin-bottom: 2px; }
+.tracker .ticket-completed > a { text-decoration: line-through; }
+.tracker .ticket.unlinked { opacity: 0.85; }
+.tracker .gaps { margin: 6px 0; }
+.explore-tickets { margin-top: 4px; }

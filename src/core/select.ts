@@ -746,3 +746,107 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
   }
   return L.join('\n');
 }
+
+// ---------------------------------------------------------------- outcome bet tracker (flow 3)
+
+/**
+ * A deliverable's pipeline: exploring (a one-liner being shaped) → implementing (its Linear project is specified and its
+ * tickets are made; the reducer refuses the move without both) → ready (readiness evidence). Ticket status is never
+ * stored on the deliverable: it is the newest observed `ticket_state` report for each linked ticket.
+ */
+export const PIPELINE = ['exploring', 'implementing', 'ready'] as const;
+
+/** done/total of a ticket list: canceled and duplicate tickets leave the total; done is a completed state type; a ticket with no observed status counts as not done. */
+export function ticketProgress(tickets: TicketView[]): { done: number; total: number } {
+  const counted = tickets.filter((t) => !(t.latest && (t.latest.type === 'canceled' || t.latest.type === 'duplicate')));
+  return { done: counted.filter((t) => t.latest?.type === 'completed').length, total: counted.length };
+}
+
+/** A ticket found in a linked Linear project by /org-sync (a `linear-discovered:<project>:<ticket>` context report) and not linked yet. */
+export type UnlinkedTicket = { ticketId: string; reportId: ID; uri: string | null };
+
+export type TrackerRow = {
+  id: ID;
+  kind: Spec['kind'];
+  /** The one-liner (Deliverable.title); empty while not yet written. */
+  oneLiner: string;
+  /** Spec summary, shown when the one-liner is empty. */
+  summary: string;
+  status: Deliverable['status'];
+  project: Deliverable['linearProject'];
+  tickets: TicketView[];
+  done: number;
+  total: number;
+  unlinked: UnlinkedTicket[];
+  /** The smallest step that moves this row along its pipeline. */
+  next: string;
+};
+export type BetTracker = {
+  betId: ID;
+  title: string;
+  kind: Bet['kind'];
+  phase: Bet['phase'];
+  initiative: Bet['linearInitiative'];
+  resultsSheetUrl: string | null;
+  exploreProject: Bet['exploreProject'];
+  explore: { tickets: TicketView[]; done: number; total: number; unlinked: UnlinkedTicket[] };
+  rows: TrackerRow[];
+  /** Counts per pipeline status. */
+  pipeline: Record<(typeof PIPELINE)[number], number>;
+  /** What the bet is missing for its Linear contract: initiative, results sheet, one-liners. */
+  gaps: string[];
+};
+
+function unlinkedIn(state: State, projectId: string | undefined, linked: Set<string>): UnlinkedTicket[] {
+  if (!projectId) return [];
+  const prefix = `linear-discovered:${projectId}:`;
+  const out: UnlinkedTicket[] = [];
+  for (const r of reportsOf(state, 'context')) {
+    const key = r.data.dedupeKey;
+    if (!key?.startsWith(prefix)) continue;
+    const ticketId = key.slice(prefix.length);
+    if (linked.has(ticketId) || out.some((u) => u.ticketId === ticketId)) continue;
+    out.push({ ticketId, reportId: r.id, uri: r.data.payload.kind === 'context' ? r.data.payload.refs[0]?.uri ?? null : null });
+  }
+  return out;
+}
+
+function rowNext(d: Deliverable, done: number, total: number): string {
+  if (d.status === 'ready') return 'ready';
+  if (d.status === 'implementing') return total > 0 && done === total ? 'all tickets done: show readiness evidence' : `do each ticket (${total - done} left)`;
+  if (!d.title) return 'write its one-liner';
+  if (!d.linearProject) return 'specify its Linear project';
+  if (d.tickets.length === 0) return 'make its tickets in the project';
+  return 'project and tickets made: move to implementing';
+}
+
+/** The outcome bet tracker: the bet's Linear links and one pipeline row per deliverable with its tickets' latest Linear status. */
+export function selectBetTracker(state: State, betId: ID): BetTracker | null {
+  const bet = state.bets.find((b) => b.id === betId);
+  if (!bet) return null;
+  const ds = deliverablesOf(state, betId);
+  const allLinked = new Set([...bet.exploreTickets, ...ds.flatMap((d) => d.tickets)].map((t) => t.id));
+  const rows: TrackerRow[] = ds.map((d) => {
+    const tickets = ticketViews(state, d.tickets);
+    const { done, total } = ticketProgress(tickets);
+    return {
+      id: d.id, kind: d.spec.kind, oneLiner: d.title, summary: specSummary(d.spec), status: d.status, project: d.linearProject,
+      tickets, done, total, unlinked: unlinkedIn(state, d.linearProject?.id, allLinked), next: rowNext(d, done, total),
+    };
+  });
+  const exploreTickets = ticketViews(state, bet.exploreTickets);
+  const gaps: string[] = [];
+  if (!bet.linearInitiative) gaps.push('no Linear initiative linked');
+  if (bet.kind === 'outcome' && !bet.resultsSheetUrl) gaps.push('no results sheet (an outcome bet leaves explore only with it)');
+  if (bet.exploreTickets.length > 0 && !bet.exploreProject) gaps.push('explore tickets without an explore project');
+  const missing = ds.filter((d) => !d.title).map((d) => d.id);
+  if (missing.length && bet.phase !== 'explore') gaps.push(`one-liner missing: ${missing.join(', ')}`);
+  return {
+    betId, title: bet.title, kind: bet.kind, phase: bet.phase, initiative: bet.linearInitiative, resultsSheetUrl: bet.resultsSheetUrl,
+    exploreProject: bet.exploreProject,
+    explore: { tickets: exploreTickets, ...ticketProgress(exploreTickets), unlinked: unlinkedIn(state, bet.exploreProject?.id, allLinked) },
+    rows,
+    pipeline: { exploring: rows.filter((r) => r.status === 'exploring').length, implementing: rows.filter((r) => r.status === 'implementing').length, ready: rows.filter((r) => r.status === 'ready').length },
+    gaps,
+  };
+}
