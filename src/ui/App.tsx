@@ -482,6 +482,7 @@ export function ReviewHandoff({ state, betId, prompt }: { state: State; betId: s
               <tr><th scope="row">Next-bet context</th><td><pre className="handoff">{proposal.nextBetContext}</pre></td></tr>
             </tbody>
           </table>
+          {v.bet.phase !== 'review' && <CopyPrompt label="Copy manager reconcile prompt" text={prompt({ role: 'tree-manager', purpose: 'reconcile', betId })} />}
         </div>
       )}
       {v.review ? (

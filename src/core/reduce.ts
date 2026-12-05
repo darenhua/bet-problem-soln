@@ -408,7 +408,8 @@ function checkSubmitScope(ix: Index, actor: Binding, scope: Scope, payload: Repo
     const d = ix.deliverables.get(scope.deliverableId);
     if (d && d.betId !== actor.betId) throw new OrgError('forbidden', `deliverable ${scope.deliverableId} is not part of your bet ${actor.betId}`);
   }
-  if (payload.kind === 'plan_patch' || payload.kind === 'run_request') {
+  // results and review too: a reviewer attached without a bet id would otherwise file them under no bet at all.
+  if (payload.kind === 'plan_patch' || payload.kind === 'run_request' || payload.kind === 'results' || payload.kind === 'review') {
     if (!scope.betId || !ix.bets.has(scope.betId)) invalid(`a ${payload.kind} must be scoped to an existing bet`);
   }
   const boundBet = actor.role === 'tree-manager' ? scope.betId : actor.betId ?? scope.betId;

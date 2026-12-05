@@ -396,5 +396,25 @@ describe('flow 4 gaps, one by one', () => {
     expect(html).toContain('HANDOFF-PENDING');
     expect(html).toContain(`href="${SHEET}"`);
     expect(html).not.toContain('Copy next-bet prompt');
+    expect(html).toContain('Copy manager reconcile prompt'); // the pending review needs the tree manager, at any phase
+  });
+});
+
+describe('flow 4: results and reviews belong to a bet', () => {
+  it('a reviewer attached without a bet id cannot submit results or a review that belongs to no bet', () => {
+    const SEED: State = StateSchema.parse(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'examples', 'seed-state.json'), 'utf8')));
+    const TM: Binding = { sessionId: 'tm', role: 'tree-manager' };
+    const LOOSE: Binding = { sessionId: 'rv-loose', role: 'reviewer' };
+    let n = 100;
+    const meta = () => ({ at: '2026-12-06T10:00:00.000Z', newId: (p: string) => `${p}-${++n}` });
+    const step = (s: State, actor: Binding, commands: unknown[]) =>
+      reduce(s, { actor, requestId: `l-${++n}`, commands: commands as never, ...(actor.role === 'tree-manager' ? { expectedRevision: s.revision } : {}) }, meta()).state;
+    const s = step(SEED, TM, [{ type: 'run.freeze', betId: 'B-SAT', expectedPlanVersion: 1, mode: 'external', participant: 'P-01', context: 'fixture' }]);
+    const runId = s.entries.at(-1)!.id;
+    const results = { kind: 'results', runId, rawNotes: 'fixture', observations: [] };
+    const review = { kind: 'review', basedOnRunIds: [runId], recommendation: { verdict: 'supported', summary: 's', limitations: 'l', evidenceIds: [runId], nextBetContext: 'n' } };
+    expect(() => step(s, LOOSE, [{ type: 'submit', scope: {}, payload: results }])).toThrow(/must be scoped to an existing bet/);
+    expect(() => step(s, LOOSE, [{ type: 'submit', scope: {}, payload: review }])).toThrow(/must be scoped to an existing bet/);
+    expect(() => step(s, LOOSE, [{ type: 'submit', scope: { betId: 'B-SAT' }, payload: review }])).not.toThrow();
   });
 });

@@ -810,9 +810,9 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
           : `Results sheet: none linked yet; ask the user for it, else fill results against the frozen protocol.`);
         if (rc.deliverables.length) L.push(`Execution context (what was built: progress, never evidence):\n${rc.deliverables.map(reviewDeliverableLine).join('\n')}`);
       }
-      const runs = entriesOf(state, 'run').filter((r) => r.data.snapshot.betId === betId).map((r) => r.id);
+      const runs = rc?.runs ?? entriesOf(state, 'run').filter((r) => r.data.snapshot.betId === betId).map((r) => ({ id: r.id, participant: r.data.participant, planVersion: r.data.snapshot.planVersion }));
       L.push(runs.length
-        ? `Frozen runs: ${runs.join(', ')}.`
+        ? `Frozen runs: ${runs.map((r) => `${r.id} (${r.participant}, plan v${r.planVersion})`).join(', ')}.`
         : `No frozen run yet: submit a run_request (expectedPlanVersion ${bet?.planVersion ?? '?'}) and wait for the tree manager to freeze it before you submit results.`);
       L.push(`Task: the user will paste notes. Fill results with fill-results (submit a results report against a frozen run), then recommend a verdict with review-bet (review report with real evidence IDs and nextBetContext).`);
       break;
