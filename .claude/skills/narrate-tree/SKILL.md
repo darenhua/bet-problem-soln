@@ -4,7 +4,7 @@ description: Turn the master tree and its evidence-backed changes into an unders
 ---
 
 ## Whole map
-Summarize what the root means and how its major branches contribute without hiding unresolved branches. Preserve the user’s motivating language.
+Summarize what the root means and how its major branches contribute without hiding unresolved branches, and say how far each goal is: its own stage and the stages reached below it, as the page shows, never a percentage or a stage borrowed from its children. Preserve the user’s motivating language.
 
 ## Vertical slice
 Use the selected goal, real opportunity and prerequisites to tell the shortest plausible story from technical work to a human result. Mark assumptions and unresolved bottlenecks.
