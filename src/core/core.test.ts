@@ -178,6 +178,18 @@ describe('bets', () => {
     expect(s2.entries.find(e => e.seq === 2)!.data.kind).toBe('change');
   });
 
+  it('startSeq is the batch\'s first entry even when bet.put follows other entry-writing commands', () => {
+    const s1 = run(SEED, EXEC, [submit(ctx('a'), { betId: 'B-SAT', deliverableId: 'D-FLOW' })]).state;
+    const quest = SEED.bets.find(b => b.id === 'B-QUEST')!;
+    const s2 = run(s1, TM, [
+      { type: 'node.put', value: { ...SEED.nodes.find(n => n.id === 'P1')!, context: 'edited first' }, reason: 'edit', sourceIds: [] },
+      { type: 'bet.put', value: { ...quest, id: 'B-Y', supportsDeliverableId: null } as State['bets'][number], reason: 'new', sourceIds: [] },
+      { type: 'deliverable.put', value: { ...SEED.deliverables.find(d => d.id === 'D-QUEST')!, id: 'D-Y', betId: 'B-Y' }, reason: 'row', sourceIds: [] },
+    ]).state;
+    const first = Math.min(...s2.entries.filter(e => e.seq > 1).map(e => e.seq));
+    expect(s2.bets.find(b => b.id === 'B-Y')!.startSeq).toBe(first);
+  });
+
   it('a closed bet must be reopened before its design changes or another run is frozen', () => {
     const quest = SEED.bets.find(b => b.id === 'B-QUEST')!;
     const review = { verdict: 'inconclusive' as const, summary: 's', limitations: 'l', evidenceIds: [], nextBetContext: 'n' };

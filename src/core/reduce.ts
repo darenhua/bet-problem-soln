@@ -442,6 +442,7 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
   const next: State = clone(state);
   const before = index(state);
   let seq = state.entries.reduce((m, e) => Math.max(m, e.seq), 0);
+  const batchFirstSeq = seq + 1; // a new bet's startSeq: the first entry this batch writes, wherever bet.put sits
   const entryIds: ID[] = [];
   let appended = false;
   const usedIds = new Set<ID>(state.entries.map(e => e.id));
@@ -530,7 +531,7 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
           next.bets = next.bets.map(b => (b.id === v.id ? v : b));
         } else {
           v.planVersion = 1;
-          v.startSeq = seq + 1; // the seq of the first entry this batch writes
+          v.startSeq = batchFirstSeq;
           newBets.add(v.id);
           next.bets.push(v);
         }
