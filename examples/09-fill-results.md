@@ -4,6 +4,8 @@
 
 ## Freeze before exposure
 
+The bet manager published B-SAT's empty results sheet before the bet left explore (its `resultsSheetUrl`, example 08): one blank row per Q1–Q3 and M1–M3. The reviewer opens it to see what was meant to be collected; the sheet never replaces the `results` report below.
+
 Before the session the reviewer (or bet manager) asks for a frozen run with `bin/org submit run-request.json`; here that report is fixture `E-50`.
 
 <!-- schema: Report -->
