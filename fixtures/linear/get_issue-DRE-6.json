@@ -1,0 +1,18 @@
+{
+  "_note": "Real data captured 2026-12-05 by the org-spike mod in a headless Claude Code 2.1.337 session: the tool.call hook's e (args) for a get_issue call on DRE-6, the model-visible result text, and the raw $.mcp.call('claude.ai Linear','get_issue',{id,fields:[uuid,url,status,statusType,updatedAt,stateHistory]}) McpToolResult.",
+  "toolCallE": {
+    "id": "DRE-6",
+    "tool": "mcp__claude_ai_Linear__get_issue",
+    "tool_use_id": "toolu_01S4BPeT1dhWEDQ33A1XsVgQ"
+  },
+  "toolResultText": "{\"id\":\"DRE-6\",\"uuid\":\"99493c7f-2e96-46c5-8505-a6096a91ca15\",\"title\":\"[organizer test] Linear MCP create/read/update check \u2014 safe to ignore\",\"description\":\"Throwaway ticket made by Claude Code to prove that sessions can create, read and update Linear tickets through the Linear MCP, for the Organizer v3 spec. It will be moved to Canceled when the check is done.\",\"priority\":{\"value\":0,\"name\":\"No priority\"},\"url\":\"https://linear.app/daren-dream/issue/DRE-6/organizer-test-linear-mcp-createreadupdate-check-safe-to-ignore\",\"gitBranchName\":\"daren/dre-6-organizer-test-linear-mcp-createreadupdate-check\",\"createdAt\":\"2026-12-05T11:00:59.710Z\",\"updatedAt\":\"2026-12-05T11:01:11.177Z\",\"archivedAt\":null,\"completedAt\":null,\"startedAt\":\"2026-12-05T11:01:03.112Z\",\"canceledAt\":\"2026-12-05T11:01:11.133Z\",\"dueDate\":null,\"slaStartedAt\":null,\"slaMediumRiskAt\":null,\"slaHighRiskAt\":null,\"slaBreachesAt\":null,\"status\":\"Canceled\",\"statusType\":\"canceled\",\"labels\":[],\"attachments\":[],\"documents\":[],\"stateHistory\":[{\"state\":{\"id\":\"81b7b1a5-b03e-48df-9da1-d13f4cccdff1\",\"name\":\"Todo\",\"type\":\"unstarted\"},\"startedAt\":\"2026-12-05T11:00:59.710Z\",\"endedAt\":\"2026-12-05T11:01:03.148Z\"},{\"state\":{\"id\":\"907fd894-cc6d-4003-a3a3-5c7bd0c6a670\",\"name\":\"In Progress\",\"type\":\"started\"},\"startedAt\":\"2026-12-05T11:01:03.148Z\",\"endedAt\":\"2026-12-05T11:01:11.171Z\"},{\"state\":{\"id\":\"d56d1a31-53ac-4e39-8c2b-635dd5a1f6fa\",\"name\":\"Canceled\",\"type\":\"canceled\"},\"startedAt\":\"2026-12-05T11:01:11.171Z\",\"endedAt\":null}],\"createdBy\":\"Daren\",\"createdById\":\"831695ad-6600-4a43-84d8-3db7055628c8\",\"team\":\"Dream\",\"teamId\":\"dec174eb-e522-4e6b-8ab2-2fad17b2ecd3\"}",
+  "mcpCallResult": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"uuid\":\"99493c7f-2e96-46c5-8505-a6096a91ca15\",\"url\":\"https://linear.app/daren-dream/issue/DRE-6/organizer-test-linear-mcp-createreadupdate-check-safe-to-ignore\",\"status\":\"Canceled\",\"statusType\":\"canceled\",\"updatedAt\":\"2026-12-05T11:01:11.177Z\",\"stateHistory\":[{\"state\":{\"id\":\"81b7b1a5-b03e-48df-9da1-d13f4cccdff1\",\"name\":\"Todo\",\"type\":\"unstarted\"},\"startedAt\":\"2026-12-05T11:00:59.710Z\",\"endedAt\":\"2026-12-05T11:01:03.148Z\"},{\"state\":{\"id\":\"907fd894-cc6d-4003-a3a3-5c7bd0c6a670\",\"name\":\"In Progress\",\"type\":\"started\"},\"startedAt\":\"2026-12-05T11:01:03.148Z\",\"endedAt\":\"2026-12-05T11:01:11.171Z\"},{\"state\":{\"id\":\"d56d1a31-53ac-4e39-8c2b-635dd5a1f6fa\",\"name\":\"Canceled\",\"type\":\"canceled\"},\"startedAt\":\"2026-12-05T11:01:11.171Z\",\"endedAt\":null}],\"id\":\"DRE-6\"}"
+      }
+    ],
+    "isError": false
+  }
+}
