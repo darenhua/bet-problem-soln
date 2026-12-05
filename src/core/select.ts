@@ -353,6 +353,38 @@ export function selectBets(state: State, filter: BetFilter = 'all'): BetSummary[
     });
 }
 
+/** A bet the bet manager proposed that the tree manager has not committed yet (flow 2): shown so the user sees it. */
+export type ProposedBet = {
+  reportId: ID;
+  bet: Bet;
+  deliverables: Deliverable[];
+  reason: string;
+  proposedBy: string;
+  targetTitle: string | null;
+  /** Older pending proposals for the same bet id that this one revises. */
+  supersedes: ID[];
+};
+
+/** The latest pending bet_proposal per bet id that is not a committed bet, oldest bet first. */
+export function selectProposedBets(state: State): ProposedBet[] {
+  const committed = new Set(state.bets.map((b) => b.id));
+  const byBet = new Map<ID, ProposedBet>();
+  for (const r of selectPending(state)) {
+    const p = r.data.payload;
+    if (p.kind !== 'bet_proposal' || committed.has(p.bet.id)) continue;
+    const prev = byBet.get(p.bet.id);
+    byBet.set(p.bet.id, {
+      reportId: r.id, bet: p.bet, deliverables: p.deliverables, reason: p.reason, proposedBy: r.actor,
+      targetTitle: state.nodes.find((n) => n.id === p.bet.targetNodeId)?.title ?? null,
+      supersedes: prev ? [...prev.supersedes, prev.reportId] : [],
+    });
+  }
+  return [...byBet.values()];
+}
+
+/** One line per row: id, kind, status and its one-liner title (the page and prompts show the same text). */
+export const deliverableLine = (d: Deliverable): string => `${d.id} (${d.spec.kind}, ${d.status}): ${d.title || '(no one-liner yet)'}`;
+
 export type ArtifactView = {
   entry: EntryOf<'artifact'>;
   label: string;
@@ -654,6 +686,12 @@ function latestHandoff(state: State, betId?: ID): { bet: Bet; context: string } 
   return best ? { bet: best.bet, context: best.bet.review!.nextBetContext } : null;
 }
 
+/** How a bet starts (flow 2): vague one-liners that exploration sharpens. */
+const SHAPE_VAGUE = `Start vague: a one-line hypothesis and, per deliverable, a one-liner \`title\` of what the experiment needs from it (an outcome bet: one each of person, communication, flow and cta; an output bet: one artifact), every row status exploring with its spec fields left empty and an empty protocol. Exploration sharpens them later.`;
+
+/** How both managers read an exploration prototype: code is what exists, the user's own turns are the intent. */
+const READ_PROTOTYPES = `Read each prototype two ways. Its code shows what exists, never the intent. The user's own messages in the Claude Code sessions that built it are the intent: ~/.claude/projects/<the session's cwd with every character other than a letter or digit as ->/*.jsonl (list that folder and match the prototype's path or worktree); user turns are lines with "type":"user" and no "isMeta", whose content is a string or "text" blocks, not a tool_result, minus wrappers such as <task-notification> or <local-command-stdout>. Claude's replies show what was built, not what was meant. Quote the user's words in a context report (refs: the .jsonl path; for the tree manager when they bear on a node), and turn them into a plan_patch with sharper one-liners.`;
+
 /** A path as one shell word: bare when it has only safe characters, else single-quoted. */
 function shellWord(p: string): string {
   return /^[A-Za-z0-9_./:@%+=,-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`;
@@ -679,7 +717,10 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
   const attachArgs = [role, attachBet, role === 'execution' ? input.deliverableId : undefined].filter(Boolean).join(' ');
   const L: string[] = [];
   L.push(`You are the organizer ${role} (${purpose}). Workspace: ${ws}`);
-  if (newBet) L.push(`First agree a new stable bet ID with the user (e.g. a UUID), then bind this session to it.`);
+  if (newBet) {
+    const taken = [...state.bets.map((b) => b.id), ...selectProposedBets(state).map((p) => `${p.bet.id} (proposed)`)];
+    L.push(`First agree a new stable bet ID with the user (e.g. a UUID); other bets may be shaped in parallel, so never reuse one.${taken.length ? ` Bet ids already taken: ${taken.join(', ')}.` : ''} Then print the exact line /org-attach bet-manager <id> --workspace ${shellWord(ws)} with the agreed id for the user to type.`);
+  }
   // A slash command inside a pasted prompt is only text to the model, which cannot run it: the user types it.
   L.push(`Attach first: the user types /org-attach ${attachArgs} --workspace ${shellWord(ws)} as its own message (you cannot run a slash command). If it has not been typed, ask for it before you report or write.`);
   L.push(`Read state: ${org('read')} (or read ${ws}/.organizer/workspace.json, field "state"). Never edit that file.`);
@@ -690,7 +731,7 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
   L.push(skills.length ? `Load skills: ${skills.join(', ')}.` : `No organizer skills: use your normal coding tools and conventions.`);
 
   const ids: string[] = [];
-  if (node) ids.push(`node ${node.id} "${node.title}" (${node.kind}, ${node.stage})`);
+  if (node) ids.push(`node ${node.id} "${node.title}" (${node.kind}, ${node.stage}, root ${rootOf(state, node.id) ?? '?'})`);
   else if (input.nodeId) ids.push(`node ${input.nodeId}`);
   if (betId) {
     const b = state.bets.find((x) => x.id === betId);
@@ -712,16 +753,25 @@ export function renderStartPrompt(state: State, input: PromptInput): string {
       break;
     case 'new-bet':
       L.push(`Task: shape a new bet${node ? ` targeting node ${node.id}` : ''} with shape-bet: the user will describe the opportunity, desired outcome, time and people. Submit a bet_proposal report; the tree manager commits it.`);
+      L.push(SHAPE_VAGUE);
       break;
     case 'next-bet': {
       const h = latestHandoff(state, input.betId);
       L.push(`Task: shape the next bet from the previous review with shape-bet, then submit a bet_proposal report.`);
+      L.push(SHAPE_VAGUE);
       L.push(h ? `Handoff from bet ${h.bet.id}:\n${h.context}` : `No stored next-bet handoff yet; ask the user for context.`);
       break;
     }
-    case 'explore':
-      L.push(`Task: explore bet ${betId ?? '?'} with explore-bet: work backward from the person, prototype or read prototypes, and submit each meaningful discovery (prototype_review / plan_patch / context).`);
+    case 'explore': {
+      const proposed = !bet && betId ? selectProposedBets(state).find((p) => p.bet.id === betId) : undefined;
+      const shown = bet ?? proposed?.bet;
+      const rows = bet ? deliverablesOf(state, bet.id) : proposed?.deliverables ?? [];
+      L.push(`Task: explore bet ${betId ?? '?'} with explore-bet: find out how its deliverables will let us run an experiment with real users that collects the results we want, to sharpen or invalidate the hypothesis. Work backward from the person, prototype or read prototypes, and submit each meaningful discovery (prototype_review / plan_patch / context).`);
+      if (shown) L.push(`Hypothesis: ${shown.hypothesis || '(none yet)'}\nDeliverables:\n${rows.map((d) => `- ${deliverableLine(d)}`).join('\n') || '- none'}`);
+      if (proposed) L.push(`Bet ${betId} is still a pending proposal (${proposed.reportId}): revise it with a bet_proposal of the same id, not a plan_patch, until the tree manager commits it.`);
+      L.push(READ_PROTOTYPES);
       break;
+    }
     case 'refine-plan':
       L.push(`Task: refine bet ${betId ?? '?'}'s plan with specify-deliverables: specify ready rows, create real Linear tickets with the Linear MCP (DREAM), and submit a plan_patch on plan v${bet?.planVersion ?? '?'}.`);
       break;
