@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import { DRE6_MCP_TEXT, DRE6_TOOL_TEXT } from './dre6'
-import { isOrgSubmitCommand, parseAttachArgs, parseSubmitError, parseSubmitOutput, pendingWakeText, reportEntries, reportKindInCommand, linkedTickets, wakeText, sh, TEXT } from '../hooks/messenger-core'
+import { isOrgSubmitCommand, parseAttachArgs, parseSubmitError, parseSubmitOutput, pendingWakeText, reportEntries, reportKindInCommand, linkedTickets, trackedLinks, wakeText, sh, TEXT } from '../hooks/messenger-core'
 
 const SAVE = 'mcp__claude_ai_Linear__save_issue'
 const GET = 'mcp__claude_ai_Linear__get_issue'
@@ -40,18 +40,24 @@ type World = {
   pending?: unknown[]
   /** Whether $.session.send is delivered (default true). Read at send time, so a test can flip it. */
   delivered?: boolean
+  /** What `org read` prints besides entries (default: D1 of B1 linking DRE-6). */
+  state?: Record<string, unknown>
+  /** The stored binding (default: BINDING with `role`). */
+  binding?: Record<string, string>
+  /** list_issues result text per project, or per `<project>#<cursor>` for a later page (missing: an error result). */
+  lists?: Record<string, string>
   tool: (e: Record<string, unknown>) => unknown
 }
 
 function world(on: On, w: World) {
-  mock.store(on, w.attached === false ? {} : { 'org-binding:S1': { workspace: '/ws', org: '/repo/bin/org', binding: { ...BINDING, role: w.role ?? 'execution' } } })
+  mock.store(on, w.attached === false ? {} : { 'org-binding:S1': { workspace: '/ws', org: '/repo/bin/org', binding: w.binding ?? { ...BINDING, role: w.role ?? 'execution' } } })
   on('session.id', () => ({ value: 'S1' }))
   const runs: { argv: readonly string[]; stdin?: string }[] = []
   on('process.run', (_, e) => {
     runs.push({ argv: e.argv, stdin: e.init?.stdin })
     if (e.argv[1] === 'submit' && w.submitErr !== undefined) return { value: { exitCode: 1, stdout: '', stderr: w.submitErr, isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv[1] === 'submit') return ok(w.submit ?? { entryId: 'E-1', revision: 4, spooled: false, requestId: 'submit-x' })
-    if (e.argv[1] === 'read') return ok({ entries: w.entries ?? [], deliverables: [{ id: 'D1', betId: 'B1', tickets: [{ id: 'DRE-6', url: 'u', title: 't', nodeIds: [] }] }] })
+    if (e.argv[1] === 'read') return ok({ entries: w.entries ?? [], ...(w.state ?? { deliverables: [{ id: 'D1', betId: 'B1', tickets: [{ id: 'DRE-6', url: 'u', title: 't', nodeIds: [] }] }] }) })
     if (e.argv[1] === 'sync') return ok({ replayed: 1, remaining: 0, errors: [] })
     if (e.argv[1] === 'pending') return ok(w.pending ?? [])
     if (e.argv[1] === 'binding') return ok(w.manager === undefined ? { sessionId: 'TM', role: 'tree-manager' } : w.manager)
@@ -63,6 +69,10 @@ function world(on: On, w: World) {
     if (w.mcp === 'refuse') return { deny: 'refused by policy' }
     if (w.mcp === 'throw') throw new Error('connector down')
     if (w.mcp === 'error') return { value: { content: [{ type: 'text', text: 'Issue not found' }], isError: true } }
+    if (e.tool === 'list_issues') {
+      const text = w.lists?.[`${String(e.args.project)}${e.args.cursor ? `#${String(e.args.cursor)}` : ''}`]
+      return { value: { content: [{ type: 'text', text: text ?? 'Project not found' }], isError: text === undefined } }
+    }
     return { value: { content: [{ type: 'text', text: w.mcpText ?? DRE6_MCP_TEXT }], isError: false } }
   })
   // The engine spells a plugin's { sessionId } address as the session id string before hooks see it.
@@ -567,4 +577,102 @@ test('report instructions never ask for a JSON heredoc (Claude Code refuses it l
     expect(t).not.toMatch(/<<'?EOF/)
     expect(t).toContain('/r/bin/org submit <file> --workspace /w --session s1')
   }
+})
+
+// ---- flow 3: initiative, projects and tickets per deliverable; discovery by list_issues {project} ----
+
+const PROJ = { id: 'P-DRE-2', url: 'https://linear.app/daren-dream/project/flow-2', name: 'D1 · the flow' }
+const EXPLORE = { id: 'P-DRE-3', url: 'https://linear.app/daren-dream/project/explore-3', name: 'B1 · explore' }
+const BET_BINDING = { sessionId: 'S1', role: 'bet-manager', betId: 'B1' }
+const TRACK_STATE = {
+  bets: [{ id: 'B1', exploreProject: EXPLORE, exploreTickets: [{ id: 'DRE-8', url: 'u8', title: 'prototype', nodeIds: [] }] }],
+  deliverables: [
+    { id: 'D1', betId: 'B1', linearProject: PROJ, tickets: [{ id: 'DRE-6', url: 'u', title: 't', nodeIds: [] }] },
+    { id: 'D2', betId: 'B1', linearProject: null, tickets: [{ id: 'DRE-11', url: 'u11', title: 'x', nodeIds: [] }] },
+    { id: 'D9', betId: 'B9', linearProject: { id: 'P-DRE-9', url: 'u', name: 'other bet' }, tickets: [{ id: 'DRE-99', url: 'u', title: 'x', nodeIds: [] }] },
+  ],
+}
+// A real list_issues page shape (verified on team DRE 2026-12-05: { issues, hasNextPage, cursor }), trimmed to the asked fields.
+const listText = (ids: string[], more?: string) => JSON.stringify({
+  issues: ids.map(id => ({ id, url: `https://linear.app/daren-dream/issue/${id}/x`, title: `title ${id}`, status: 'Todo', statusType: 'unstarted' })),
+  hasNextPage: more !== undefined, ...(more ? { cursor: more } : {}),
+})
+
+test('trackedLinks: a deliverable binding tracks its tickets and project; a bet binding adds every row plus explore tickets and project', () => {
+  expect(trackedLinks(TRACK_STATE, { sessionId: 'S', role: 'execution', betId: 'B1', deliverableId: 'D1' })).toEqual({
+    tickets: ['DRE-6'], projects: [{ id: 'P-DRE-2', name: 'D1 · the flow', betId: 'B1', deliverableId: 'D1' }],
+  })
+  expect(trackedLinks(TRACK_STATE, { sessionId: 'S', role: 'bet-manager', betId: 'B1' })).toEqual({
+    tickets: ['DRE-6', 'DRE-11', 'DRE-8'],
+    projects: [{ id: 'P-DRE-2', name: 'D1 · the flow', betId: 'B1', deliverableId: 'D1' }, { id: 'P-DRE-3', name: 'B1 · explore', betId: 'B1', deliverableId: null }],
+  })
+  expect(linkedTickets(TRACK_STATE, { sessionId: 'S', role: 'reviewer', betId: 'B1' })).toContain('DRE-8')
+})
+
+test('/org-sync lists each tracked project and names a ticket made there but not linked; then records its status', async ($, on) => {
+  const w = world(on, { binding: BET_BINDING, state: TRACK_STATE, lists: { 'P-DRE-2': listText(['DRE-6', 'DRE-12']), 'P-DRE-3': listText(['DRE-8']) }, tool: () => ({ result: {} }) })
+  commands(on)
+  await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
+  const r = await $.command.run({ ...RUN, command: 'org-sync', args: '' })
+  const lists = w.mcpCalls.filter(c => c.tool === 'list_issues')
+  expect(lists.map(c => c.args)).toEqual([
+    { project: 'P-DRE-2', fields: ['id', 'url', 'title', 'status', 'statusType'] },
+    { project: 'P-DRE-3', fields: ['id', 'url', 'title', 'status', 'statusType'] },
+  ])
+  // Stored tickets (also DRE-11, whose deliverable has no project yet) and the discovered one are all read.
+  expect(w.mcpCalls.filter(c => c.tool === 'get_issue').map(c => c.args.id)).toEqual(['DRE-6', 'DRE-11', 'DRE-8', 'DRE-12'])
+  const discovered = w.submits().find(x => x.argv.includes('linear-discovered:P-DRE-2:DRE-12'))
+  expect(discovered).toBeDefined()
+  const report = JSON.parse(discovered?.stdin ?? '{}')
+  expect(report).toEqual({
+    kind: 'context',
+    text: `Linear ticket DRE-12 ("title DRE-12") is in deliverable D1's Linear project P-DRE-2 (D1 · the flow) but not linked yet; add it to D1's tickets with deliverable.put.`,
+    refs: [{ label: 'DRE-12', uri: 'https://linear.app/daren-dream/issue/DRE-12/x' }],
+  })
+  expect(r.text).toMatch(/2 Linear project\(s\) listed, 1 unlinked ticket\(s\) found; 4 linked ticket\(s\) checked/)
+  // No submit wakes on its own inside /org-sync.
+  expect(w.sends.length).toBeLessThanOrEqual(1)
+})
+
+test('/org-sync: a ticket in the explore project is named for exploreTickets; a known discovery is not resubmitted; pages are followed', async ($, on) => {
+  const w = world(on, {
+    role: 'bet-manager', state: TRACK_STATE, entries: [{ data: { kind: 'report', dedupeKey: 'linear-discovered:P-DRE-2:DRE-12' } }],
+    binding: BET_BINDING, lists: { 'P-DRE-2': listText(['DRE-12']), 'P-DRE-3': listText(['DRE-8'], 'c1'), 'P-DRE-3#c1': listText(['DRE-13']) }, tool: () => ({ result: {} }),
+  })
+  commands(on)
+  await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
+  await $.command.run({ ...RUN, command: 'org-sync', args: '' })
+  const keys = w.submits().flatMap(x => x.argv.filter(a => a.startsWith('linear-discovered:')))
+  expect(keys).toEqual(['linear-discovered:P-DRE-3:DRE-13'])
+  const report = JSON.parse(w.submits().find(x => x.argv.includes('linear-discovered:P-DRE-3:DRE-13'))?.stdin ?? '{}')
+  expect(report.text).toMatch(/bet B1's explore project P-DRE-3 \(B1 · explore\).*add it to B1's exploreTickets with bet.put/)
+})
+
+test('/org-sync: an execution session lists only its own deliverable project; an unreadable listing says so', async ($, on) => {
+  const w = world(on, { state: TRACK_STATE, lists: {}, tool: () => ({ result: {} }) })
+  commands(on)
+  await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
+  const r = await $.command.run({ ...RUN, command: 'org-sync', args: '' })
+  expect(w.mcpCalls.filter(c => c.tool === 'list_issues').map(c => c.args.project)).toEqual(['P-DRE-2'])
+  expect(w.mcpCalls.filter(c => c.tool === 'get_issue').map(c => c.args.id)).toEqual(['DRE-6'])
+  expect((r.context ?? []).join('\n')).toMatch(/could not list the issues of Linear project\(s\) P-DRE-2/)
+})
+
+test('creates of a project, an initiative and a ticket in a project are reported with their ids and urls', async ($, on) => {
+  let out = ''
+  const w = world(on, { role: 'bet-manager', tool: () => ({ result: {}, text: out }) })
+  out = JSON.stringify({ id: 'P-DRE-2', url: PROJ.url, name: PROJ.name })
+  await $.tool.call({ tool: 'mcp__claude_ai_Linear__save_project', name: PROJ.name, addTeams: ['DRE'], addInitiatives: ['B1 · intent'] })
+  out = JSON.stringify({ id: 'init-uuid', url: 'https://linear.app/daren-dream/initiative/b1-intent', name: 'B1 · intent' })
+  await $.tool.call({ tool: 'mcp__claude_ai_Linear__save_initiative', name: 'B1 · intent' })
+  out = SAVE_CREATE_TEXT
+  await $.tool.call({ tool: SAVE, team: 'DRE', title: 'Write the outreach note', project: 'P-DRE-2' })
+  out = JSON.stringify({ id: 'P-DRE-2', url: PROJ.url, name: 'renamed' })
+  await $.tool.call({ tool: 'mcp__claude_ai_Linear__save_project', id: 'P-DRE-2', name: 'renamed' }) // an update: nothing
+  const reports = w.submits().map(x => JSON.parse(x.stdin ?? '{}'))
+  expect(reports).toEqual([
+    { kind: 'context', text: 'Created Linear project P-DRE-2: D1 · the flow in initiative B1 · intent.', refs: [{ label: 'P-DRE-2', uri: PROJ.url }] },
+    { kind: 'context', text: 'Created Linear initiative init-uuid: B1 · intent.', refs: [{ label: 'init-uuid', uri: 'https://linear.app/daren-dream/initiative/b1-intent' }] },
+    { kind: 'context', text: 'Created Linear ticket DRE-7: Write the outreach note in project P-DRE-2.', refs: [{ label: 'DRE-7', uri: 'https://linear.app/daren-dream/issue/DRE-7/write-the-outreach-note' }] },
+  ])
 })
