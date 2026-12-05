@@ -15,6 +15,34 @@ workspace). The constants live in `src/shell/linear.ts`, and its byte-identical 
 | `$.mcp.call('claude.ai Linear','get_issue',{id,fields})` works inside that hook after `next(e)`, and does not re-enter the hook | org-spike |
 | `get_issue` with no `fields` (the default response, which the model gets) also includes `stateHistory` | `toolResultText` in the spike fixture |
 
+## Verified for projects, initiatives and listings (2026-12-05, read-only calls; flow 3)
+
+| Call | What came back |
+|---|---|
+| `get_issue {id:"DRE-6", fields:[…,"project","projectId",…]}` | `"project": null, "projectId": null` (DRE-6 is in no project). The default response (no `fields`) has no project key at all. |
+| `list_projects {team:"DRE", fields:["id","uuid","name","url","status","initiatives","teams"]}` | `{"projects":[{"id":"P-DRE-1","uuid":"cf6767e4-…","name":"Dream Team","url":"https://linear.app/daren-dream/project/dream-team-95a7dbae587f","status":{"id":"c049feea-…","name":"Backlog","type":"backlog"},"initiatives":[],"teams":[{"id":"dec174eb-…","name":"Dream","key":"DRE"}]}],"hasNextPage":false}` |
+| `get_project {query:"P-DRE-1"}` | `id` (the identifier `P-DRE-1`), `uuid`, `name`, `url`, `summary`, `description`, `status {id,name,type}`, `initiatives: []`, `leadTeam {id,name,key}`, `teams[]`, `createdAt`/`updatedAt`/`startedAt`/`completedAt`/`canceledAt`, `priority {value,name}`, `labels`, `resourceCount`. |
+| `list_issues {project:"P-DRE-1", fields:["id","uuid","title","url","status","statusType","updatedAt","project","projectId"]}` | `{"issues":[],"hasNextPage":false}`: the project has no issues. |
+| `list_issues {team:"DRE", limit:3}` | `{"issues":[{"id":"DRE-6","uuid":…,"title":…,"url":…,"status":"Canceled","statusType":"canceled","team":"Dream","teamId":…,"createdAt",…}, …],"hasNextPage":true,"cursor":"9abc1169-…"}`. Pages continue with `cursor`. No `stateHistory`: the `list_issues` `fields` enum does not offer it. |
+| `list_initiatives {fields:["id","uuid","name","url","status","projects"]}` | `{"initiatives":[],"hasNextPage":false}`: DREAM has no initiative yet. |
+
+Schemas only (loaded with ToolSearch; never called, because projects and initiatives cannot be deleted):
+
+- **`save_initiative`**: creates without `id` (`name` required); `description`, `summary`, `status` (Proposed, Planned, Active, Completed, Canceled), `owner`, `leadTeam`, `targetDate`, `parentInitiatives`. With `id` (name, ID, identifier such as `I-123`, or slug) it updates.
+- **`save_project`**: creates without `id`; needs `name` and a team (`addTeams` or `setTeams`). `addInitiatives` / `setInitiatives` / `removeInitiatives` put it in initiatives (name, ID, identifier or slug). Also `description`, `summary`, `state`, `lead`, `leadTeam`, `links`, `startDate`, `targetDate`.
+- **`save_issue`**: `project` (name, ID, identifier such as `P-DRE-1`, or slug) puts a ticket in a project.
+- **`get_initiative {query, includeProjects}`**, **`list_projects {initiative}`**: read an initiative's projects.
+
+Not verified (needs a live write; see "Still to verify live" below): the result of `save_initiative` and `save_project` (the mod assumes `id`, `url`, `name` like `get_project`), an initiative's `id` format, and how an issue's `project` / `projectId` read when set.
+
+## How the organizer uses projects and initiatives
+
+- **One bet = one initiative** (`Bet.linearInitiative {id,url,name}`), so bets run side by side. Linear puts only projects under an initiative, so the bet's prototype and question tickets live in an **explore project** inside it (`Bet.exploreProject`, `Bet.exploreTickets`).
+- **One deliverable = one project** in the bet's initiative (`Deliverable.linearProject`), holding its tickets (`Deliverable.tickets`). A deliverable leaves `exploring` only with its project and at least one ticket (the reducer refuses otherwise).
+- The bet manager reports every id and URL in a `plan_patch` (`patch.linearInitiative`, `patch.exploreProject`, `patch.exploreTickets`, `patch.resultsSheetUrl`; `deliverables[]` with `title`, `linearProject`, `tickets`); the tree manager applies it with `bet.put` / `deliverable.put` (examples/08 replays it through the reducer).
+- The mod records each create as a `context` report with `refs: [{label: <id>, uri: <url>}]`: `save_issue` without `id` ("Created Linear ticket DRE-7: … in project P-DRE-2."), `save_project` without `id` ("Created Linear project … in initiative …"), `save_initiative` without `id`.
+- **Discovery** (`/org-sync`): the mod lists every tracked project with `list_issues {project, fields: LIST_ISSUES_FIELDS}` (all pages, at most `LIST_ISSUES_MAX_PAGES`). A session bound to a deliverable tracks that deliverable's project and tickets; a session bound only to a bet tracks every deliverable's project and tickets plus the explore project and explore tickets. A listed ticket that is not linked gets one `context` report with dedupe key `linear-discovered:<project>:<ticket>` naming the deliverable (or the bet's explore project) and the command that links it; then every tracked ticket, stored or discovered, is read with `get_issue` (with `stateHistory`) and its state recorded. A stored ticket stays tracked even when no project lists it. The page shows a discovered, unlinked ticket under its row until the tree manager links it.
+
 ## Tool names
 
 | Use | Name in a `tool.call` hook | For `$.mcp.call` |
@@ -22,7 +50,9 @@ workspace). The constants live in `src/shell/linear.ts`, and its byte-identical 
 | server | prefix `mcp__claude_ai_Linear__` | `'claude.ai Linear'` (`claude_ai_Linear` is also accepted) |
 | create / update | `mcp__claude_ai_Linear__save_issue` | `save_issue` (the mod never calls it) |
 | read one | `mcp__claude_ai_Linear__get_issue` | `get_issue` |
-| list | `mcp__claude_ai_Linear__list_issues` | |
+| list | `mcp__claude_ai_Linear__list_issues` | `list_issues` (the mod calls it in `/org-sync`, with `project`) |
+| projects | `mcp__claude_ai_Linear__save_project` (create recorded), `get_project`, `list_projects` | |
+| initiatives | `mcp__claude_ai_Linear__save_initiative` (create recorded), `get_initiative`, `list_initiatives` | |
 | team statuses | `mcp__claude_ai_Linear__list_issue_statuses` (`{team}`) | |
 
 ## Arguments
@@ -91,3 +121,12 @@ The mod classifies a state by its type, never by its name. A type not in the lis
 6. **Work-report request**: `isMeaningful` is true when the state type changed, which covers completed, canceled, duplicate, reopened (from a closed type to an open one) and started.
 
 **Dedupe and later edits.** The key's timestamp is the last `stateHistory` entry's `startedAt`, so an unrelated edit after the transition leaves the key unchanged and a later `/org-sync` or another session's read cannot record the same transition twice.
+
+## Still to verify live (one approved write test)
+
+Make one initiative, a project in it and a ticket in that project in DREAM (they cannot be deleted; name them `[organizer test] …`), in a session with the mod, and check:
+
+1. `save_initiative` result: its `id` format (UUID, slug or `I-n`) and that it has `url` and `name`; the mod's context report names it.
+2. `save_project {addInitiatives}` result: `id` is the `P-DRE-n` identifier with `url` and `name` (as `get_project`), and `get_initiative {includeProjects}` lists the project.
+3. `save_issue {project}` result and `get_issue {fields:["project","projectId"]}`: how a set project reads (name or object).
+4. `list_issues {project}` lists the new ticket, and `/org-sync` in a session bound to a deliverable with that project submits one `linear-discovered:` context report and its `ticket_state`; a second `/org-sync` submits nothing new.
