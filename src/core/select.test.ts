@@ -30,7 +30,7 @@ const obs = (id: string, runId: string, value: Observation, supersedesId?: strin
 /** Seed with a ticket linked to D-FLOW. */
 function withTicket(): State {
   const s = base();
-  s.deliverables = s.deliverables.map((d) => (d.id === 'D-FLOW' ? { ...d, status: 'specified', tickets: [{ id: 'DRE-7', url: 'https://linear.app/dream/issue/DRE-7', title: 'Intent brief prototype', nodeIds: ['F1'] }] } : d));
+  s.deliverables = s.deliverables.map((d) => (d.id === 'D-FLOW' ? { ...d, status: 'implementing', linearProject: { id: 'P-DRE-9', url: 'https://linear.app/dream/project/p-dre-9', name: 'Intent brief' }, tickets: [{ id: 'DRE-7', url: 'https://linear.app/dream/issue/DRE-7', title: 'Intent brief prototype', nodeIds: ['F1'] }] } : d));
   return s;
 }
 
@@ -130,7 +130,7 @@ describe('selectBets', () => {
     expect(bets.map((b) => b.id)).toEqual(['B-SAT', 'B-QUEST', 'B-STORY']);
     const sat = bets[0];
     expect(sat.kind).toBe('outcome');
-    expect(sat.readiness).toEqual({ total: 4, exploring: 4, specified: 0, ready: 0 });
+    expect(sat.readiness).toEqual({ total: 4, exploring: 4, implementing: 0, ready: 0 });
     expect(sat.scope[1]).toEqual({ id: 'P1', title: 'Clarify intent with low effort' });
     const q = bets[1];
     expect(q.parentBetId).toBe('B-SAT');
@@ -328,7 +328,7 @@ describe('selectDiff', () => {
       change('C1', 'node', 'P1', p1, { ...p1, context: 'v1' }, 'first', ['R1']),                     // seq 1
       change('C2', 'node', 'P1', { ...p1, context: 'v1' }, { ...p1, context: 'v2', stage: 'supported' }, 'second', ['R2']), // seq 2
       change('C3', 'bet', 'B-SAT', sat, { ...sat, nextAction: 'bookkeeping only', planVersion: 2 }),   // seq 3: ignored
-      change('C4', 'deliverable', 'D-FLOW', s.deliverables[2], { ...s.deliverables[2], status: 'specified' }), // seq 4
+      change('C4', 'deliverable', 'D-FLOW', s.deliverables[2], { ...s.deliverables[2], status: 'implementing' }), // seq 4
       run('RUN1'),                                                                                      // seq 5
       obs('O1', 'RUN1', { kind: 'other', text: 'x' }),                                                  // seq 6
       change('C7', 'node', 'NEW', null, { ...p1, id: 'NEW', parentId: 'F1', title: 'New flow', candidateSolution: '' }, 'created', ['R3']), // seq 7

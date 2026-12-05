@@ -544,6 +544,8 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
       case 'bet.put': {
         const v = clone(cmd.value);
         const old = ix.bets.get(v.id);
+        if (v.kind === 'outcome' && (v.phase === 'execute' || v.phase === 'review') && (old?.phase ?? 'explore') === 'explore' && !v.resultsSheetUrl)
+          invalid(`bet ${v.id}: an outcome bet moves from explore to ${v.phase} only with its results sheet (resultsSheetUrl, a Claude artifact URL)`);
         if (old) {
           if (old.kind !== v.kind) invalid(`bet ${v.id}: kind is immutable (${old.kind} -> ${v.kind})`);
           if (old.rootId !== v.rootId) invalid(`bet ${v.id}: rootId is immutable`);
@@ -564,6 +566,8 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
         const v = cmd.value;
         const old = ix.deliverables.get(v.id);
         if (old && old.betId !== v.betId) invalid(`deliverable ${v.id}: betId is immutable`);
+        if (v.status !== 'exploring' && old?.status !== v.status && (!v.linearProject || v.tickets.length === 0))
+          invalid(`deliverable ${v.id}: exploring ends when its Linear project is specified and its tickets are made (linearProject and at least one ticket)`);
         if (old) next.deliverables = next.deliverables.map(d => (d.id === v.id ? clone(v) : d));
         else next.deliverables.push(clone(v));
         editedBets.add(v.betId);

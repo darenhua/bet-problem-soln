@@ -84,7 +84,7 @@ details.collapse:not([open]) > summary::before { content: '▸ '; }
 .badge-stage-verified { background: #d4eddb; color: #114d27; border-color: #a9d9b6; font-weight: 600; }
 .badge-stage-invalidated, .badge-verdict-rejected { background: #fbeaea; color: var(--err); border-color: #f1cccc; }
 .badge-stage-retired { background: #f0f0f0; color: #777; text-decoration: line-through; }
-.badge-phase-execute, .badge-status-specified { background: #eef2fb; color: #2a4a8f; }
+.badge-phase-execute, .badge-status-implementing { background: #eef2fb; color: #2a4a8f; }
 .badge-phase-review, .badge-verdict-inconclusive { background: #fff4dc; color: var(--warn); }
 .badge-phase-closed { background: #f0f0f0; color: #555; }
 

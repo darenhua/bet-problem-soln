@@ -292,7 +292,7 @@ export type BetSummary = {
   targetTitle: string | null;
   scope: { id: ID; title: string | null }[];
   dueAt: string | null;
-  readiness: { total: number; exploring: number; specified: number; ready: number };
+  readiness: { total: number; exploring: number; implementing: number; ready: number };
   pendingCount: number;
   blockers: string[];
   supportsDeliverableId: ID | null;
@@ -341,7 +341,7 @@ export function selectBets(state: State, filter: BetFilter = 'all'): BetSummary[
         readiness: {
           total: ds.length,
           exploring: ds.filter((d) => d.status === 'exploring').length,
-          specified: ds.filter((d) => d.status === 'specified').length,
+          implementing: ds.filter((d) => d.status === 'implementing').length,
           ready: ds.filter((d) => d.status === 'ready').length,
         },
         pendingCount: pending.filter((r) => reportBelongsToBet(state, r, b.id)).length,

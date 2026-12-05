@@ -58,6 +58,15 @@ export type Review = z.infer<typeof Review>;
 export const BetPhase = z.enum(['explore', 'execute', 'review', 'closed']);
 export type BetPhase = z.infer<typeof BetPhase>;
 
+/** The Linear initiative that represents one bet (concurrent bets each have their own). Linear MCP save_initiative / get_initiative. */
+export const LinearInitiativeRef = z.object({ id: z.string().min(1), url: z.string(), name: z.string() }).strict();
+export type LinearInitiativeRef = z.infer<typeof LinearInitiativeRef>;
+/** The Linear project that holds one deliverable's tickets (id such as P-DRE-1, from the Linear MCP). */
+export const LinearProjectRef = z.object({ id: z.string().min(1), url: z.string(), name: z.string() }).strict();
+export type LinearProjectRef = z.infer<typeof LinearProjectRef>;
+export const TicketRef = z.object({ id: z.string().min(1), url: z.string(), title: z.string(), nodeIds: z.array(ID) }).strict();
+export type TicketRef = z.infer<typeof TicketRef>;
+
 const betBase = {
   id: ID,
   rootId: ID,
@@ -72,6 +81,14 @@ const betBase = {
   startSeq: z.number().int().min(0),
   nextAction: z.string(),
   review: Review.nullable(),
+  /** The Linear initiative that represents this bet; its deliverables' projects belong to it. Null until linked. */
+  linearInitiative: LinearInitiativeRef.nullable().default(null),
+  /** The bet's explore project inside its initiative ("<bet title> · explore"): Linear puts only projects under an initiative. */
+  exploreProject: LinearProjectRef.nullable().default(null),
+  /** Explore-phase tickets (prototypes, questions to answer) in the explore project. */
+  exploreTickets: z.array(TicketRef).default([]),
+  /** The bet's results sheet, a Claude artifact URL: what to collect from real people. Required for an outcome bet to leave explore. */
+  resultsSheetUrl: z.string().nullable().default(null),
 };
 export const OutcomeBet = z.object({ ...betBase, kind: z.literal('outcome'), outcome: z.string() }).strict();
 export const OutputBet = z.object({ ...betBase, kind: z.literal('output'), outputGoal: z.string(), supportsDeliverableId: ID.nullable() }).strict();
@@ -79,7 +96,7 @@ export const Bet = z.discriminatedUnion('kind', [OutcomeBet, OutputBet]);
 export type Bet = z.infer<typeof Bet>;
 
 /** Fields a plan_patch / bet.put may change on an existing bet. Identity, kind, root, versioning and startSeq are server-owned. */
-export const BET_EDITABLE = ['title', 'hypothesis', 'protocol', 'dueAt', 'targetNodeId', 'scopeNodeIds', 'phase', 'nextAction', 'review', 'outcome', 'outputGoal', 'supportsDeliverableId'] as const;
+export const BET_EDITABLE = ['title', 'hypothesis', 'protocol', 'dueAt', 'targetNodeId', 'scopeNodeIds', 'phase', 'nextAction', 'review', 'outcome', 'outputGoal', 'supportsDeliverableId', 'linearInitiative', 'exploreProject', 'exploreTickets', 'resultsSheetUrl'] as const;
 export const BetPatch = z.object({
   title: betBase.title,
   hypothesis: betBase.hypothesis,
@@ -92,6 +109,10 @@ export const BetPatch = z.object({
   outcome: z.string(),
   outputGoal: z.string(),
   supportsDeliverableId: ID.nullable(),
+  linearInitiative: LinearInitiativeRef.nullable(),
+  exploreProject: LinearProjectRef.nullable(),
+  exploreTickets: z.array(TicketRef),
+  resultsSheetUrl: z.string().nullable(),
 }).partial().strict();
 export type BetPatch = z.infer<typeof BetPatch>;
 /** Changes to these bet fields are a material experiment-design change and bump planVersion (§4.1). */
@@ -107,12 +128,19 @@ export const Spec = z.discriminatedUnion('kind', [
 export type Spec = z.infer<typeof Spec>;
 export type SpecKind = Spec['kind'];
 
-export const TicketRef = z.object({ id: z.string().min(1), url: z.string(), title: z.string(), nodeIds: z.array(ID) }).strict();
-export type TicketRef = z.infer<typeof TicketRef>;
-export const DeliverableStatus = z.enum(['exploring', 'specified', 'ready']);
+/**
+ * exploring: a one-liner being shaped. implementing: its Linear project is specified and its tickets exist (the
+ * reducer refuses the move without both). ready: strong readiness evidence. Old data's 'specified' reads as implementing.
+ */
+export const DeliverableStatus = z.preprocess((v) => (v === 'specified' ? 'implementing' : v), z.enum(['exploring', 'implementing', 'ready']));
+export type DeliverableStatus = z.infer<typeof DeliverableStatus>;
 export const Deliverable = z.object({
   id: ID,
   betId: ID,
+  /** The one-liner: what this deliverable must give the experiment. Starts vague, sharpened by exploration. */
+  title: z.string().default(''),
+  /** The Linear project holding this deliverable's tickets; null while exploring. */
+  linearProject: LinearProjectRef.nullable().default(null),
   spec: Spec,
   acceptance: z.array(z.string()),
   status: DeliverableStatus,

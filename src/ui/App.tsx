@@ -309,7 +309,7 @@ function BetList({ state, filter, setFilter, selectedBetId, selectBet, prompt, s
                   <td><Badge tone={`phase-${b.phase}`}>{b.phase}</Badge>{b.verdict && <div className="small">{b.verdict}</div>}</td>
                   <td className="small" title={b.scope.map((s) => s.title ?? s.id).join(', ')}>{b.targetTitle ?? b.targetNodeId}{b.scope.filter((s) => s.id !== b.targetNodeId).length > 0 && <span className="muted"> +{b.scope.filter((s) => s.id !== b.targetNodeId).length} in scope</span>}</td>
                   <td className="small">{b.dueAt ? new Date(b.dueAt).toLocaleString() : '—'}</td>
-                  <td>{b.readiness.ready}/{b.readiness.total}<div className="muted small">{b.readiness.specified} specified</div></td>
+                  <td>{b.readiness.ready}/{b.readiness.total}<div className="muted small">{b.readiness.implementing} implementing</div></td>
                   <td className="small">{b.blockers.length ? <ul className="plain">{b.blockers.map((x, i) => <li key={i}>{x}</li>)}</ul> : <span className="muted">none</span>}</td>
                 </tr>
               ))}

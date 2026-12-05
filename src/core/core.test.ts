@@ -274,7 +274,7 @@ describe('bets', () => {
   it('planVersion bumps once per batch only for material design change', () => {
     const sat = SEED.bets.find(b => b.id === 'B-SAT')!;
     const flow = SEED.deliverables.find(d => d.id === 'D-FLOW')!;
-    const s1 = run(SEED, TM, [{ type: 'bet.put', value: { ...sat, nextAction: 'recruit', phase: 'execute' }, reason: 'bookkeeping', sourceIds: [] }]).state;
+    const s1 = run(SEED, TM, [{ type: 'bet.put', value: { ...sat, nextAction: 'recruit', phase: 'execute', resultsSheetUrl: 'https://claude.ai/artifact/fixture-sheet' }, reason: 'bookkeeping', sourceIds: [] }]).state;
     expect(s1.bets.find(b => b.id === 'B-SAT')!.planVersion).toBe(1);
     const s2 = run(s1, TM, [
       { type: 'bet.put', value: { ...s1.bets.find(b => b.id === 'B-SAT')!, hypothesis: 'sharper' }, reason: 'design', sourceIds: [] },
@@ -283,6 +283,25 @@ describe('bets', () => {
     expect(s2.bets.find(b => b.id === 'B-SAT')!.planVersion).toBe(2);
     const s3 = run(s2, TM, [{ type: 'deliverable.put', value: { ...s2.deliverables.find(d => d.id === 'D-FLOW')!, tickets: [{ id: 'DRE-1', url: 'https://linear.app/x/DRE-1', title: 't', nodeIds: ['F1'] }] }, reason: 'ticket linked', sourceIds: [] }]).state;
     expect(s3.bets.find(b => b.id === 'B-SAT')!.planVersion).toBe(2);
+  });
+
+  it('Linear contract: a deliverable leaves exploring only with its Linear project and tickets; an outcome bet needs its results sheet', () => {
+    const flow = SEED.deliverables.find(d => d.id === 'D-FLOW')!;
+    const sat = SEED.bets.find(b => b.id === 'B-SAT')!;
+    const ticket = { id: 'DRE-1', url: 'https://linear.app/x/DRE-1', title: 't', nodeIds: ['F1'] };
+    const project = { id: 'P-DRE-1', url: 'https://linear.app/x/project/p', name: 'Flow' };
+    expect(expectOrg(() => run(SEED, TM, [{ type: 'deliverable.put', value: { ...flow, status: 'implementing', tickets: [ticket] }, reason: 'x', sourceIds: [] }]), 'invalid').message).toMatch(/Linear project/);
+    expect(expectOrg(() => run(SEED, TM, [{ type: 'deliverable.put', value: { ...flow, status: 'implementing', linearProject: project }, reason: 'x', sourceIds: [] }]), 'invalid').message).toMatch(/tickets/);
+    const ok = run(SEED, TM, [{ type: 'deliverable.put', value: { ...flow, title: 'The flow a peer walks', status: 'implementing', linearProject: project, tickets: [ticket] }, reason: 'project specified, tickets made', sourceIds: [] }]).state;
+    expect(ok.deliverables.find(d => d.id === 'D-FLOW')).toMatchObject({ status: 'implementing', linearProject: project, title: 'The flow a peer walks' });
+    expect(expectOrg(() => run(SEED, TM, [{ type: 'bet.put', value: { ...sat, phase: 'execute' }, reason: 'x', sourceIds: [] }]), 'invalid').message).toMatch(/results sheet/);
+    const initiative = { id: 'I-1', url: 'https://linear.app/x/initiative/cap', name: 'B-SAT' };
+    const explore = { id: 'P-DRE-2', url: 'https://linear.app/x/project/explore', name: 'B-SAT · explore' };
+    const linked = run(SEED, TM, [{ type: 'bet.put', value: { ...sat, linearInitiative: initiative, exploreProject: explore, exploreTickets: [ticket], resultsSheetUrl: 'https://claude.ai/artifact/x' }, reason: 'linked', sourceIds: [] }]).state;
+    expect(linked.bets.find(b => b.id === 'B-SAT')).toMatchObject({ linearInitiative: initiative, exploreProject: explore, exploreTickets: [ticket], resultsSheetUrl: 'https://claude.ai/artifact/x', planVersion: 1 }); // a link is not a design change
+    // Old data: 'specified' reads as implementing, and the new fields default.
+    const old = State.parse({ ...JSON.parse(JSON.stringify(SEED)), deliverables: SEED.deliverables.map(d => { const { title, linearProject, ...rest } = d; return d.id === 'D-FLOW' ? { ...rest, status: 'specified' } : rest; }) });
+    expect(old.deliverables.find(d => d.id === 'D-FLOW')).toMatchObject({ status: 'implementing', title: '', linearProject: null });
   });
 
   it('a client-supplied planVersion is ignored', () => {

@@ -35,7 +35,7 @@ Dashboard immediately shows the observed Done state; no node changes stage. Mana
 - Enrich F1.context with the actual v1 prototype and internal checks; create artifact Entry E-24 and cite it in F1. Set F1 prototyped, not verified; checks did not establish human confirmation.
 - Do **not** create a duplicate “ask better questions” subproblem when P1 already contains that uncertainty. Keep S1/P3/P4 unchanged.
 - Preserve B-SAT and B-QUEST as independent bets. If the latter's hypothesis changes materially, update its planVersion and keep previous run snapshots; do not overwrite the outcome protocol.
-- Record D-FLOW's adopted artifact and move it from exploring to `specified` (its acceptance is written), never `ready` without actual evidence for its acceptance criteria. Adopting E-24 is a material design change, so the reducer bumps B-SAT's planVersion. Surface missing participant as a blocker.
+- Record D-FLOW's adopted artifact and sharpen its one-liner, but keep it `exploring`: it moves to `implementing` only when its Linear project is specified and its tickets are made, and never to `ready` without actual evidence for its acceptance criteria. Adopting E-24 is a material design change, so the reducer bumps B-SAT's planVersion. Surface missing participant as a blocker.
 - Take ticket refs only from a report's fields. E-21 and E-22 give FIXTURE-101's ID but no URL or title, so leave D-FLOW's tickets empty and ack E-22 `needs_followup`; never invent a URL or title.
 - Apply with source IDs E-22/E-23 and generated before/after changes; ack each report. E-21 is acked as `recorded`. No claim of customer evidence.
 
@@ -86,9 +86,9 @@ Batch B cites `E-24`, moves F1 to prototyped, and adopts the artifact in D-FLOW 
       "spec":{"kind":"flow","steps":["Rant","Questions","Writing","Review","Eval","Improved writing"],
        "solutions":[{"nodeId":"F1","approach":"Explore a correctable intent brief."},{"nodeId":"F2","approach":"Expose draft and feedback-driven revision."},{"nodeId":"S1","approach":"Explore preserving accepted criteria; BEH/CAP undefined."}]},
       "acceptance":["Representative task can complete; draft and revision visible."],
-      "status":"specified","tickets":[],
+      "status":"exploring","tickets":[],
       "selectedArtifactIds":["E-24"],"readyEvidenceIds":[]}},
-    {"type":"ack","reportId":"E-22","disposition":"needs_followup","summary":"Applied: F1 prototyped on E-24; D-FLOW specified, not ready; blocker: no participant. Missing: FIXTURE-101's URL and title, so the ticket is not linked."}
+    {"type":"ack","reportId":"E-22","disposition":"needs_followup","summary":"Applied: F1 prototyped on E-24; D-FLOW keeps exploring (no Linear project yet); blocker: no participant. Missing: FIXTURE-101's URL and title, so the ticket is not linked."}
   ]
 }
 ```
