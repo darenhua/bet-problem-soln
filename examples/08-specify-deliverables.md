@@ -7,7 +7,7 @@ The bet manager does this once exploration has said how the deliverables let us 
 1. `save_initiative {name: "B-SAT · Saturday writing-agent outcome", description}`: one initiative per bet, so bets run side by side.
 2. `save_project {name: "B-SAT · explore", addTeams: ["DRE"], addInitiatives: [<initiative>]}`: Linear puts only projects under an initiative, so explore tickets live in this project.
 3. `save_issue {team: "DRE", project: <explore project>, title}` for each prototype or open question (here FIXTURE-110).
-4. Publish the **empty** results sheet as a private Claude artifact: who, the task, one row per protocol question (Q1–Q3) and metric (M1–M3) with a blank column per participant, a place for bugs, wow moments and the CTA response. No values: it says what we will collect, not what we found.
+4. Publish the **empty** results sheet as a private Claude artifact (the claude-artifacts MCP `publish_version` with `title` and `content` and no `slug`; it returns a `https://claude.ai/artifact/<id>` URL, private until the user shares it): who, the task, one row per protocol question (Q1–Q3) and metric (M1–M3) with a blank column per participant, a place for bugs, wow moments and the CTA response. No values: it says what we will collect, not what we found.
 5. Write one one-liner per deliverable: what it must give the experiment.
 
 The messenger mod records each create as a `context` report with its id and URL. The links themselves travel in one `plan_patch`; every row is still `exploring`.

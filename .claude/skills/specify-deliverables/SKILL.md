@@ -13,7 +13,7 @@ After the user agrees (projects and initiatives cannot be deleted), make one ini
 A row is `implementing` only with its `linearProject` and at least one ticket, and then its work is just doing each ticket; propose `ready` only with readiness evidence that is an artifact, review, run or observation, never ticket status or a work report. Point out the smallest blocker, especially missing participants.
 
 ## Communicate
-Before the bet leaves explore, publish its empty results sheet as a private Claude artifact (who, task, one blank row per protocol question and metric, bugs, wow moments, CTA response; no values) and keep its URL. Submit the links as a `plan_patch` (`patch`: `linearInitiative`, `exploreProject`, `exploreTickets`, `resultsSheetUrl`; `deliverables`: full rows with `title`, `linearProject`, `tickets`, `status`), never direct tree edits.
+Before the bet leaves explore, publish its empty results sheet as a private Claude artifact with the claude-artifacts `publish_version` tool (who, task, one blank row per protocol question and metric, bugs, wow moments, CTA response; no values) and keep the `https://claude.ai/artifact/…` URL it returns. Submit the links as a `plan_patch` (`patch`: `linearInitiative`, `exploreProject`, `exploreTickets`, `resultsSheetUrl`; `deliverables`: full rows with `title`, `linearProject`, `tickets`, `status`), never direct tree edits.
 
 ## Examples
 Read [the worked example](../../../examples/08-specify-deliverables.md) when this task matches; field shapes are in [types.ts](../../../src/core/types.ts) and commands in [CONTRACTS.md](../../../docs/CONTRACTS.md).

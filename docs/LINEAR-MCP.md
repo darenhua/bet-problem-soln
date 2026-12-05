@@ -129,4 +129,5 @@ Make one initiative, a project in it and a ticket in that project in DREAM (they
 1. `save_initiative` result: its `id` format (UUID, slug or `I-n`) and that it has `url` and `name`; the mod's context report names it.
 2. `save_project {addInitiatives}` result: `id` is the `P-DRE-n` identifier with `url` and `name` (as `get_project`), and `get_initiative {includeProjects}` lists the project.
 3. `save_issue {project}` result and `get_issue {fields:["project","projectId"]}`: how a set project reads (name or object).
-4. `list_issues {project}` lists the new ticket, and `/org-sync` in a session bound to a deliverable with that project submits one `linear-discovered:` context report and its `ticket_state`; a second `/org-sync` submits nothing new.
+4. From a bet-manager role session, publish the empty results sheet with the claude-artifacts `publish_version` tool and check the `https://claude.ai/artifact/<id>` URL lands in `Bet.resultsSheetUrl` through the plan_patch.
+5. `list_issues {project}` lists the new ticket, and `/org-sync` in a session bound to a deliverable with that project submits one `linear-discovered:` context report and its `ticket_state`; a second `/org-sync` submits nothing new.
