@@ -42,6 +42,13 @@ describe('selectProposedBets: a just-proposed bet is visible before the tree man
     expect(p[0].targetTitle).toBe('Clarify intent with low effort');
   });
 
+  it('keeps a proposal the tree manager acked needs_followup, with its summary, so the bet does not vanish', () => {
+    const e = report('E1', { kind: 'bet_proposal', bet, deliverables: rows, reason: 'r' });
+    const f: Entry = { ...ack('E2', 'E1'), data: { kind: 'ack', reportId: 'E1', disposition: 'needs_followup', summary: 'target node unclear' } };
+    const p = selectProposedBets(withEntries(e, f));
+    expect(p.map((x) => [x.reportId, x.followup])).toEqual([['E1', 'target node unclear']]);
+  });
+
   it('drops a proposal once acked or once its bet is committed', () => {
     const e = report('E1', { kind: 'bet_proposal', bet, deliverables: rows, reason: 'r' });
     expect(selectProposedBets(withEntries(e, ack('E2', 'E1')))).toEqual([]);
@@ -75,6 +82,7 @@ describe('explore prompt', () => {
     expect(p).toContain('~/.claude/projects/');
     expect(p).toMatch(/"type":"user"/);
     expect(p).toMatch(/tool_result/);
+    expect(p).toMatch(/isCompactSummary/); // compaction summaries are Claude's words in a user line
     expect(p).toMatch(/context report/);
     expect(p).toMatch(/plan_patch/);
   });

@@ -305,6 +305,7 @@ export function BetList({ state, filter, setFilter, selectedBetId, selectBet, pr
                 <span className="muted small">{p.bet.id} · {p.targetTitle ?? p.bet.targetNodeId} · report {p.reportId}{p.supersedes.length > 0 && ` (revises ${p.supersedes.join(', ')})`}</span>
                 <div className="small">{p.bet.hypothesis || <span className="muted">no hypothesis yet</span>}</div>
                 <div className="muted small">{p.deliverables.map((d) => d.title || d.spec.kind).join(' · ') || 'no deliverables'}</div>
+                {p.followup && <div className="warn small">tree manager needs follow-up: {p.followup}</div>}
               </li>
             ))}
           </ul>
@@ -364,7 +365,7 @@ export function ProposedBetView({ state, p, prompt }: { state: State; p: Propose
         <h2 id="bet-h">{bet.title} <small className="muted">{bet.id}</small></h2>
         <span><Badge tone={bet.kind}>{bet.kind}</Badge> <Badge tone="proposed">proposed</Badge></span>
       </div>
-      <p className="warn small">Proposed in report {p.reportId}{p.supersedes.length > 0 && ` (revises ${p.supersedes.join(', ')})`}; the tree manager has not committed it yet.</p>
+      <p className="warn small">Proposed in report {p.reportId}{p.supersedes.length > 0 && ` (revises ${p.supersedes.join(', ')})`}; the tree manager has not committed it yet.{p.followup && ` It needs follow-up: ${p.followup}`}</p>
       <div className="actions">
         <CopyPrompt label="Copy exploration prompt" text={prompt({ role: 'bet-manager', purpose: 'explore', betId: bet.id })} />
         <CopyPrompt label="Copy manager reconcile prompt" text={prompt({ role: 'tree-manager', purpose: 'reconcile', betId: bet.id })} />

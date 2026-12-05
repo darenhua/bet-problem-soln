@@ -13,10 +13,10 @@ B-SAT planVersion 1: target person unconfirmed, generic before/after demo, tenta
 
 ## Read a prototype and the session that built it
 
-The user points at `~/code/rant-demo`, a prototype built in another Claude Code session. Its code is a page with a rant box, a fixed five-question wizard and a polished-draft pane: that is what exists. The intent is in the user's own turns of that session, under `~/.claude/projects/` in the folder named after the session's working directory with every character other than a letter or digit as `-` (here `-home-dev-code-rant-demo`; list the folder, a worktree has its own). User turns are lines with `"type":"user"` and no `isMeta`, whose content is a string or `text` blocks; skip `tool_result` blocks and wrappers such as `<task-notification>`:
+The user points at `~/code/rant-demo`, a prototype built in another Claude Code session. Its code is a page with a rant box, a fixed five-question wizard and a polished-draft pane: that is what exists. The intent is in the user's own turns of that session, under `~/.claude/projects/` in the folder named after the session's working directory with every character other than a letter or digit as `-` (here `-home-dev-code-rant-demo`; list the folder, a worktree has its own). User turns are lines with `"type":"user"` and no `isMeta`, `isSidechain` or `isCompactSummary` (Claude wrote those), whose content is a string or `text` blocks; skip `tool_result` blocks and wrappers such as `<task-notification>`:
 
 ```sh
-jq -r 'select(.type=="user" and (.isMeta|not)) | .message.content
+jq -r 'select(.type=="user" and (.isMeta|not) and (.isSidechain|not) and (.isCompactSummary|not)) | .message.content
   | if type=="string" then . else (map(select(.type=="text").text) | join("\n")) end
   | select(length > 0 and (test("^<(task-notification|local-command|system-reminder)") | not))' \
   ~/.claude/projects/-home-dev-code-rant-demo/*.jsonl

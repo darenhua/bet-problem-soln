@@ -363,20 +363,25 @@ export type ProposedBet = {
   targetTitle: string | null;
   /** Older pending proposals for the same bet id that this one revises. */
   supersedes: ID[];
+  /** The tree manager's summary when it acked the proposal needs_followup instead of committing it. */
+  followup: string | null;
 };
 
-/** The latest pending bet_proposal per bet id that is not a committed bet, oldest bet first. */
+/** The latest pending (or needs_followup) bet_proposal per bet id that is not a committed bet, oldest bet first. */
 export function selectProposedBets(state: State): ProposedBet[] {
   const committed = new Set(state.bets.map((b) => b.id));
+  const pending = new Set(selectPending(state).map((r) => r.id));
+  const followups = new Map(selectFollowups(state).map((f) => [f.report.id, f.ack.data.summary]));
   const byBet = new Map<ID, ProposedBet>();
-  for (const r of selectPending(state)) {
+  for (const r of entriesOf(state, 'report')) {
     const p = r.data.payload;
-    if (p.kind !== 'bet_proposal' || committed.has(p.bet.id)) continue;
+    if (p.kind !== 'bet_proposal' || committed.has(p.bet.id) || (!pending.has(r.id) && !followups.has(r.id))) continue;
     const prev = byBet.get(p.bet.id);
     byBet.set(p.bet.id, {
       reportId: r.id, bet: p.bet, deliverables: p.deliverables, reason: p.reason, proposedBy: r.actor,
       targetTitle: state.nodes.find((n) => n.id === p.bet.targetNodeId)?.title ?? null,
       supersedes: prev ? [...prev.supersedes, prev.reportId] : [],
+      followup: followups.get(r.id) ?? null,
     });
   }
   return [...byBet.values()];
@@ -690,7 +695,7 @@ function latestHandoff(state: State, betId?: ID): { bet: Bet; context: string } 
 const SHAPE_VAGUE = `Start vague: a one-line hypothesis and, per deliverable, a one-liner \`title\` of what the experiment needs from it (an outcome bet: one each of person, communication, flow and cta; an output bet: one artifact), every row status exploring with its spec fields left empty and an empty protocol. Exploration sharpens them later.`;
 
 /** How both managers read an exploration prototype: code is what exists, the user's own turns are the intent. */
-const READ_PROTOTYPES = `Read each prototype two ways. Its code shows what exists, never the intent. The user's own messages in the Claude Code sessions that built it are the intent: ~/.claude/projects/<the session's cwd with every character other than a letter or digit as ->/*.jsonl (list that folder and match the prototype's path or worktree); user turns are lines with "type":"user" and no "isMeta", whose content is a string or "text" blocks, not a tool_result, minus wrappers such as <task-notification> or <local-command-stdout>. Claude's replies show what was built, not what was meant. Quote the user's words in a context report (refs: the .jsonl path; for the tree manager when they bear on a node), and turn them into sharper one-liners: a plan_patch, or a revised bet_proposal while the bet is still pending.`;
+const READ_PROTOTYPES = `Read each prototype two ways. Its code shows what exists, never the intent. The user's own messages in the Claude Code sessions that built it are the intent: ~/.claude/projects/<the session's cwd with every character other than a letter or digit as ->/*.jsonl (list that folder and match the prototype's path or worktree); user turns are lines with "type":"user" and no "isMeta", "isSidechain" or "isCompactSummary", whose content is a string or "text" blocks, not a tool_result, minus wrappers such as <task-notification> or <local-command-stdout>. Claude's replies show what was built, not what was meant. Quote the user's words in a context report (refs: the .jsonl path; for the tree manager when they bear on a node), and turn them into sharper one-liners: a plan_patch, or a revised bet_proposal while the bet is still pending.`;
 
 /** A path as one shell word: bare when it has only safe characters, else single-quoted. */
 function shellWord(p: string): string {
