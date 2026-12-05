@@ -1,0 +1,26 @@
+# Review and handoff to a new bet
+
+## Inputs
+
+Frozen B-SAT planVersion 2; RUN-1 and fictional evidence IDs from example 09. Intended success: participant produces faithful writing with less effort than baseline. Internal B-QUEST may have successful fixture comparisons, but outcome evidence remains separate. B-STORY may still be active.
+
+## Good review recommendation
+
+**Verdict: inconclusive.** The participant completed a revision with guidance and rated its fidelity 4/5 (E-51, E-56). They indicated it was closer to their meaning after feedback (E-59). We lack baseline fidelity and time (E-53, E-56), and four clarification turns plus assistance may impose effort (E-52/E-54). They agreed to try again (E-55), but we have no observed reuse. This supports the possibility of intent-preserving revision, not the full comparison hypothesis. One participant is not broad verification.
+
+**Proposed tree changes:**
+- P2 `supported` for an assisted, one-participant task, citing E-51/E-59. If its actual criterion requires independence or comparative evidence, keep it prototyped and record supportive signal instead.
+- P1 context: redundant clarification suspected by operator, actual participant judgment unknown; keep open/prototyped, depending on existing evidence. Preserve evidence IDs and criterion.
+- S1/P3/P4: participant asked about reuse (E-58), useful discovery, not evidence that the learning mechanism works. No stage promotion based on curiosity.
+- G1 remains unverified; record why full criterion wasn't met. B-STORY and other concurrent bets remain unchanged.
+
+**Next bet context (copy into a fresh bet-manager session):**
+
+```
+Read root G1 and previous outcome bet B-SAT, RUN-1, E-51–E-61.
+We saw an assisted participant recognize intended meaning after a feedback/revision loop. Fidelity baseline and time are missing; four clarification turns and assistance leave effort unresolved. The participant agreed to a second task but hasn't done it.
+Prioritize P1/F1 and P2/F2: can more consequential, fewer questions preserve intent without assistance? Use B-QUEST artifact only if accepted and versioned. Recruit a real participant and compare comparable tasks; predeclare fidelity and effort measures. Keep the broad feedback-learning branch, and don't assume BEH/CAP details.
+Ask me about available participants/time and whether to run a standalone output bet or the next human-outcome bet. Shape a scoped plan; don't automatically launch or create tickets.
+```
+
+If there had been strong evidence meeting the scoped human criterion, propose climbing to the next parent problem (for example, independent repeated use) and explain what remains to verify at that level. A successful outcome bet does not prove every ancestor. A rejected bet can close and yield a better hypothesis. A premature review that declares “we won; all nodes verified” or overwrites the prior plan is a failure.
