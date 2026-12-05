@@ -139,3 +139,13 @@ describe('the page shows how far along each goal is', () => {
     expect(html(empty())).toContain('Copy tree-manager seed prompt');
   });
 });
+
+describe('narrate-tree tells how far each goal is, as the page does', () => {
+  it('its Whole map asks for each goal its own stage and the stages below it, never a percentage', () => {
+    const t = read('.claude/skills/narrate-tree/SKILL.md');
+    const whole = /## Whole map\n([\s\S]*?)\n## /.exec(t)![1];
+    expect(whole).toMatch(/own stage/);
+    expect(whole).toMatch(/below/);
+    expect(whole).toMatch(/percentage/);
+  });
+});
