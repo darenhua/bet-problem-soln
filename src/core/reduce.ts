@@ -26,6 +26,7 @@ import {
 
 /** Canonical JSON: object keys sorted, undefined dropped (so digests ignore key order). */
 export function canonical(value: unknown): string {
+  if (typeof value === 'number' && !Number.isFinite(value)) invalid(`non-finite number ${value} is not valid JSON`);
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
   if (Array.isArray(value)) return `[${value.map(v => (v === undefined ? 'null' : canonical(v))).join(',')}]`;
   const obj = value as Record<string, unknown>;
@@ -86,11 +87,46 @@ function rootOf(nodes: Map<ID, ProblemNode>, id: ID): ID | null {
 
 const isEntryKind = <K extends EntryData['kind']>(e: Entry | undefined, kind: K): e is EntryOf<K> => !!e && e.data.kind === kind;
 
-/** Entries that may be cited as evidence for a node stage (ticket_state reports never count beyond 'framed'). */
+/** Reports that are progress or hearsay, never evidence for a stage, readiness or a verdict (SPEC §6.3). */
+const WEAK_REPORTS = new Set<Report['kind']>(['ticket_state', 'work', 'context', 'bet_proposal', 'plan_patch', 'run_request']);
+/** Entries that may be cited as evidence: artifacts, reviews, runs, observations and results/review/prototype reports. */
 function isStrongEvidence(e: Entry | undefined): boolean {
   if (!e) return false;
-  if (e.data.kind === 'report') return e.data.payload.kind !== 'ticket_state';
-  return e.data.kind !== 'ack' && e.data.kind !== 'change';
+  if (e.data.kind === 'report') return !WEAK_REPORTS.has(e.data.payload.kind);
+  return e.data.kind === 'artifact' || e.data.kind === 'artifact_review' || e.data.kind === 'run' || e.data.kind === 'observation';
+}
+
+/** The root an entry belongs to, derived from its scope; null when the scope names nothing resolvable. */
+function entryRoot(ix: Index, e: Entry): ID | null {
+  const s = e.scope;
+  if (s.rootId) return s.rootId;
+  const betId = s.betId ?? (s.deliverableId ? ix.deliverables.get(s.deliverableId)?.betId : undefined);
+  if (betId && ix.bets.has(betId)) return ix.bets.get(betId)!.rootId;
+  if (s.nodeId) return rootOf(ix.nodes, s.nodeId);
+  return null;
+}
+
+/** Scope ids must exist and agree with each other. `allowBets`/`allowDeliverables`: provisional ids from a proposal. */
+function checkScopeConsistent(ix: Index, scope: Scope, allowBets = new Set<ID>(), allowDeliverables = new Set<ID>()): void {
+  if (scope.rootId !== undefined) {
+    const r = ix.nodes.get(scope.rootId);
+    if (!r) throw new OrgError('not_found', `root ${scope.rootId} does not exist`);
+    if (r.parentId !== null) invalid(`scope rootId ${scope.rootId} is not a root node`);
+  }
+  if (scope.nodeId !== undefined) {
+    if (!ix.nodes.has(scope.nodeId)) throw new OrgError('not_found', `node ${scope.nodeId} does not exist`);
+    if (scope.rootId && rootOf(ix.nodes, scope.nodeId) !== scope.rootId) invalid(`scope node ${scope.nodeId} is not under root ${scope.rootId}`);
+  }
+  if (scope.betId !== undefined) {
+    const b = ix.bets.get(scope.betId);
+    if (!b && !allowBets.has(scope.betId)) throw new OrgError('not_found', `bet ${scope.betId} does not exist`);
+    if (b && scope.rootId && b.rootId !== scope.rootId) invalid(`scope bet ${scope.betId} is not under root ${scope.rootId}`);
+  }
+  if (scope.deliverableId !== undefined) {
+    const d = ix.deliverables.get(scope.deliverableId);
+    if (!d && !allowDeliverables.has(scope.deliverableId)) throw new OrgError('not_found', `deliverable ${scope.deliverableId} does not exist`);
+    if (d && scope.betId && d.betId !== scope.betId) invalid(`scope deliverable ${scope.deliverableId} belongs to ${d.betId}, not ${scope.betId}`);
+  }
 }
 
 // ---------- invariants (whole-state) ----------
@@ -121,11 +157,15 @@ export function validate(state: State): string[] {
       else if (dep === n.id) errors.push(`node ${n.id}: depends on itself`);
       else if (root && rootOf(ix.nodes, dep) !== root) errors.push(`node ${n.id}: dependency ${dep} is under another root`);
     }
-    for (const ev of n.evidenceIds) if (!ix.entries.has(ev)) errors.push(`node ${n.id}: evidence ${ev} is not an entry`);
+    for (const ev of n.evidenceIds) {
+      const e = ix.entries.get(ev);
+      if (!e) errors.push(`node ${n.id}: evidence ${ev} is not an entry`);
+      else if (root && entryRoot(ix, e) && entryRoot(ix, e) !== root) errors.push(`node ${n.id}: evidence ${ev} belongs to another root`);
+    }
     if (['prototyped', 'supported', 'verified', 'invalidated'].includes(n.stage)) {
       if (n.evidenceIds.length === 0) errors.push(`node ${n.id}: stage ${n.stage} requires evidence ids`);
-      else if (n.stage !== 'prototyped' && !n.evidenceIds.some(id => isStrongEvidence(ix.entries.get(id))))
-        errors.push(`node ${n.id}: stage ${n.stage} needs evidence other than ticket status (a done ticket is not a result)`);
+      else if (!n.evidenceIds.some(id => isStrongEvidence(ix.entries.get(id))))
+        errors.push(`node ${n.id}: stage ${n.stage} needs an artifact, run, observation or results/review report; ticket status, work and context reports are progress, not evidence`);
     }
   }
   // dependency cycles
@@ -154,7 +194,15 @@ export function validate(state: State): string[] {
       if (!ix.nodes.has(id)) errors.push(`bet ${b.id}: node ${id} does not exist`);
       else if (rootOf(ix.nodes, id) !== b.rootId) errors.push(`bet ${b.id}: node ${id} is not under root ${b.rootId}`);
     }
-    if (b.review) for (const ev of b.review.evidenceIds) if (!ix.entries.has(ev)) errors.push(`bet ${b.id}: review evidence ${ev} is not an entry`);
+    if (b.review) {
+      for (const ev of b.review.evidenceIds) {
+        const e = ix.entries.get(ev);
+        if (!e) errors.push(`bet ${b.id}: review evidence ${ev} is not an entry`);
+        else if (entryRoot(ix, e) && entryRoot(ix, e) !== b.rootId) errors.push(`bet ${b.id}: review evidence ${ev} belongs to another root`);
+      }
+      if (b.review.verdict !== 'inconclusive' && !b.review.evidenceIds.some(id => isStrongEvidence(ix.entries.get(id))))
+        errors.push(`bet ${b.id}: a ${b.review.verdict} verdict must cite actual evidence (observations, runs, results)`);
+    }
     if (b.phase === 'closed' && !b.review) errors.push(`bet ${b.id}: a closed bet needs a review (verdict may be inconclusive)`);
     const ds = state.deliverables.filter(d => d.betId === b.id);
     if (b.kind === 'outcome') {
@@ -201,11 +249,20 @@ export function validate(state: State): string[] {
       for (const nid of t.nodeIds) if (!ix.nodes.has(nid)) errors.push(`deliverable ${d.id}: ticket ${t.id} node ${nid} does not exist`);
     }
     if (d.spec.kind === 'flow') for (const s of d.spec.solutions) if (!ix.nodes.has(s.nodeId)) errors.push(`deliverable ${d.id}: solution node ${s.nodeId} does not exist`);
-    for (const a of d.selectedArtifactIds) if (!isEntryKind(ix.entries.get(a), 'artifact')) errors.push(`deliverable ${d.id}: selected artifact ${a} is not an artifact entry`);
-    for (const ev of d.readyEvidenceIds) if (!ix.entries.has(ev)) errors.push(`deliverable ${d.id}: ready evidence ${ev} is not an entry`);
+    const dRoot = bet?.rootId;
+    for (const a of d.selectedArtifactIds) {
+      const e = ix.entries.get(a);
+      if (!isEntryKind(e, 'artifact')) errors.push(`deliverable ${d.id}: selected artifact ${a} is not an artifact entry`);
+      else if (dRoot && entryRoot(ix, e) && entryRoot(ix, e) !== dRoot) errors.push(`deliverable ${d.id}: artifact ${a} belongs to another root`);
+    }
+    for (const ev of d.readyEvidenceIds) {
+      const e = ix.entries.get(ev);
+      if (!e) errors.push(`deliverable ${d.id}: ready evidence ${ev} is not an entry`);
+      else if (dRoot && entryRoot(ix, e) && entryRoot(ix, e) !== dRoot) errors.push(`deliverable ${d.id}: ready evidence ${ev} belongs to another root`);
+    }
     if (d.status === 'ready' && d.readyEvidenceIds.length === 0) errors.push(`deliverable ${d.id}: ready requires readiness evidence`);
     if (d.status === 'ready' && d.readyEvidenceIds.length > 0 && !d.readyEvidenceIds.some(id => isStrongEvidence(ix.entries.get(id))))
-      errors.push(`deliverable ${d.id}: ticket status alone is not readiness evidence`);
+      errors.push(`deliverable ${d.id}: ticket status and execution reports alone are not readiness evidence`);
   }
 
   // entries
@@ -221,6 +278,7 @@ export function validate(state: State): string[] {
       const run = ix.entries.get(d.runId);
       if (!isEntryKind(run, 'run')) errors.push(`entry ${e.id}: run ${d.runId} is not a run entry`);
       else {
+        if (e.scope.betId && e.scope.betId !== run.data.snapshot.betId) errors.push(`entry ${e.id}: scoped to bet ${e.scope.betId}, but run ${d.runId} belongs to ${run.data.snapshot.betId}`);
         const p = run.data.snapshot.protocol;
         if (d.value.kind === 'question' && !p.questions.some(q => q.id === (d.value as { questionId: ID }).questionId)) errors.push(`entry ${e.id}: question ${d.value.questionId} is not in run ${d.runId}'s frozen protocol`);
         if (d.value.kind === 'metric' && !p.metrics.some(m => m.id === (d.value as { metricId: ID }).metricId)) errors.push(`entry ${e.id}: metric ${d.value.metricId} is not in run ${d.runId}'s frozen protocol`);
@@ -279,13 +337,19 @@ const REPORT_ROLES: Partial<Record<Report['kind'], Binding['role'][]>> = {
   run_request: ['reviewer', 'bet-manager', 'tree-manager'],
 };
 
-function ticketStateDuplicate(state: State, payload: Extract<Report, { kind: 'ticket_state' }>, dedupeKey: string | undefined): ID | null {
+/** Duplicate detection for an incoming report. Returns the existing entry id to reuse, or null to append. */
+function findDuplicate(state: State, payload: Report, dedupeKey: string | undefined): ID | null {
   const reports = state.entries.filter((e): e is EntryOf<'report'> => e.data.kind === 'report');
-  if (dedupeKey) {
+  const noTimestamp = payload.kind === 'ticket_state' && !payload.after.updatedAt;
+  // Without a verified timestamp a key cannot tell A->B now from A->B earlier: dedupe only against the current state.
+  if (dedupeKey && !noTimestamp) {
     const same = reports.find(e => e.data.dedupeKey === dedupeKey);
-    if (same) return same.id;
+    if (same) {
+      if (!equal(same.data.payload, payload)) throw new OrgError('conflict', `dedupeKey ${dedupeKey} already names a different report (${same.id}); use a new key`);
+      return same.id;
+    }
   }
-  if (!payload.after.updatedAt) {
+  if (noTimestamp && payload.kind === 'ticket_state') {
     const latest = [...reports].reverse().find(e => e.data.payload.kind === 'ticket_state' && e.data.payload.after.id === payload.after.id);
     if (latest && latest.data.payload.kind === 'ticket_state' && latest.data.payload.after.stateId === payload.after.stateId) return latest.id;
   }
@@ -294,34 +358,59 @@ function ticketStateDuplicate(state: State, payload: Extract<Report, { kind: 'ti
 
 /** Role-aware scope check for incoming reports (§3: provisional bet IDs from the proposer are allowed). */
 function checkSubmitScope(ix: Index, actor: Binding, scope: Scope, payload: Report): void {
-  const provisionalBet = payload.kind === 'bet_proposal' ? payload.bet.id : undefined;
-  const provisionalDeliverables = new Set(payload.kind === 'bet_proposal' ? payload.deliverables.map(d => d.id) : []);
   const allowedRoles = REPORT_ROLES[payload.kind];
   if (allowedRoles && !allowedRoles.includes(actor.role)) throw new OrgError('forbidden', `${actor.role} may not submit a ${payload.kind} report`);
+  const proposal = payload.kind === 'bet_proposal' ? payload : null;
+  const provisionalBets = new Set<ID>();
+  const provisionalDeliverables = new Set<ID>();
+  if (proposal && (actor.role === 'tree-manager' || actor.role === 'bet-manager')) {
+    if (ix.bets.has(proposal.bet.id) && actor.role !== 'tree-manager') invalid(`bet ${proposal.bet.id} already exists; propose a plan_patch instead`);
+    provisionalBets.add(proposal.bet.id);
+    for (const d of proposal.deliverables) {
+      if (d.betId !== proposal.bet.id) invalid(`proposed deliverable ${d.id} belongs to ${d.betId}, not ${proposal.bet.id}`);
+      provisionalDeliverables.add(d.id);
+    }
+  }
+  if (actor.role === 'bet-manager' && actor.betId && !ix.bets.has(actor.betId)) provisionalBets.add(actor.betId); // reserved id
   if (actor.role !== 'tree-manager') {
-    if (actor.betId && scope.betId && scope.betId !== actor.betId) throw new OrgError('forbidden', `session is bound to bet ${actor.betId}, not ${scope.betId}`);
+    if (actor.betId) {
+      const ownNewBet = proposal !== null && scope.betId === proposal.bet.id;
+      if (scope.betId === undefined) invalid(`scope must name your bet ${actor.betId}`);
+      if (scope.betId !== actor.betId && !ownNewBet) throw new OrgError('forbidden', `session is bound to bet ${actor.betId}, not ${scope.betId}`);
+    }
     if (actor.deliverableId && scope.deliverableId && scope.deliverableId !== actor.deliverableId)
       throw new OrgError('forbidden', `session is bound to deliverable ${actor.deliverableId}, not ${scope.deliverableId}`);
   }
-  if (scope.betId && !ix.bets.has(scope.betId)) {
-    const ownProposal = actor.role === 'bet-manager' && (scope.betId === provisionalBet || scope.betId === actor.betId);
-    if (!ownProposal && !(actor.role === 'tree-manager' && scope.betId === provisionalBet)) throw new OrgError('not_found', `bet ${scope.betId} does not exist`);
+  checkScopeConsistent(ix, scope, provisionalBets, provisionalDeliverables);
+  if (scope.deliverableId && !scope.betId && actor.betId) {
+    const d = ix.deliverables.get(scope.deliverableId);
+    if (d && d.betId !== actor.betId) throw new OrgError('forbidden', `deliverable ${scope.deliverableId} is not part of your bet ${actor.betId}`);
   }
-  if (scope.deliverableId && !ix.deliverables.has(scope.deliverableId) && !provisionalDeliverables.has(scope.deliverableId))
-    throw new OrgError('not_found', `deliverable ${scope.deliverableId} does not exist`);
-  if (scope.nodeId && !ix.nodes.has(scope.nodeId)) throw new OrgError('not_found', `node ${scope.nodeId} does not exist`);
-  if (scope.rootId && !ix.nodes.has(scope.rootId)) throw new OrgError('not_found', `root ${scope.rootId} does not exist`);
-  if (payload.kind === 'bet_proposal') {
-    if (ix.bets.has(payload.bet.id) && actor.role !== 'tree-manager') invalid(`bet ${payload.bet.id} already exists; propose a plan_patch instead`);
-    for (const d of payload.deliverables) if (d.betId !== payload.bet.id) invalid(`proposed deliverable ${d.id} belongs to ${d.betId}, not ${payload.bet.id}`);
+  if (payload.kind === 'plan_patch' || payload.kind === 'run_request') {
+    if (!scope.betId || !ix.bets.has(scope.betId)) invalid(`a ${payload.kind} must be scoped to an existing bet`);
   }
-  if (payload.kind === 'results' && !isEntryKind(ix.entries.get(payload.runId), 'run')) throw new OrgError('not_found', `run ${payload.runId} does not exist; ask the manager to freeze the run first`);
-  if (payload.kind === 'review') {
-    for (const r of payload.basedOnRunIds) if (!isEntryKind(ix.entries.get(r), 'run')) throw new OrgError('not_found', `run ${r} does not exist`);
-    for (const ev of payload.recommendation.evidenceIds) if (!ix.entries.has(ev)) throw new OrgError('not_found', `evidence ${ev} is not an entry; persist results before reviewing`);
-  }
+  const boundBet = actor.role === 'tree-manager' ? scope.betId : actor.betId ?? scope.betId;
+  const checkRun = (runId: ID) => {
+    const run = ix.entries.get(runId);
+    if (!isEntryKind(run, 'run')) throw new OrgError('not_found', `run ${runId} does not exist; ask the manager to freeze the run first`);
+    if (boundBet && run.data.snapshot.betId !== boundBet) throw new OrgError('forbidden', `run ${runId} belongs to bet ${run.data.snapshot.betId}, not ${boundBet}`);
+    return run;
+  };
   if (payload.kind === 'results') {
-    for (const o of payload.observations) if (o.supersedesId && !isEntryKind(ix.entries.get(o.supersedesId), 'observation')) invalid(`results: supersedesId ${o.supersedesId} is not an observation`);
+    const run = checkRun(payload.runId);
+    const p = run.data.snapshot.protocol;
+    for (const o of payload.observations) {
+      if (o.value.kind === 'question' && !p.questions.some(q => q.id === (o.value as { questionId: ID }).questionId)) invalid(`results: question ${o.value.questionId} is not in run ${payload.runId}'s frozen protocol; record new questions as 'other'`);
+      if (o.value.kind === 'metric' && !p.metrics.some(m => m.id === (o.value as { metricId: ID }).metricId)) invalid(`results: metric ${o.value.metricId} is not in run ${payload.runId}'s frozen protocol`);
+      if (o.supersedesId) {
+        const sup = ix.entries.get(o.supersedesId);
+        if (!isEntryKind(sup, 'observation') || sup.data.runId !== payload.runId) invalid(`results: supersedesId ${o.supersedesId} is not an observation of run ${payload.runId}`);
+      }
+    }
+  }
+  if (payload.kind === 'review') {
+    for (const r of payload.basedOnRunIds) checkRun(r);
+    for (const ev of payload.recommendation.evidenceIds) if (!ix.entries.has(ev)) throw new OrgError('not_found', `evidence ${ev} is not an entry; persist results before reviewing`);
   }
 }
 
@@ -334,10 +423,14 @@ function scopeFor(state: State, entity: 'node' | 'bet' | 'deliverable', id: ID):
 }
 const tidy = (s: Scope): Scope => Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined)) as Scope;
 
+type EntityKind = 'node' | 'bet' | 'deliverable';
+const listOf = (s: State, k: EntityKind): { id: ID }[] => (k === 'node' ? s.nodes : k === 'bet' ? s.bets : s.deliverables);
+
 export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { state: State; result: ApplyResult } {
   const parsed = ApplyRequestSchema.safeParse(request);
   if (!parsed.success) invalid('request does not match the contract', parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`));
   const req = parsed.data;
+  canonical(req); // rejects non-finite numbers before anything is stored
   const actor = req.actor;
   const mutatesCanonical = req.commands.some(c => TREE_ONLY.has(c.type));
   if (mutatesCanonical && actor.role !== 'tree-manager') throw new OrgError('forbidden', `only the tree manager may change canonical entities, add derived entries or ack (actor role: ${actor.role})`);
@@ -349,7 +442,7 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
   const before = index(state);
   let seq = state.entries.reduce((m, e) => Math.max(m, e.seq), 0);
   const entryIds: ID[] = [];
-  let changed = false;
+  let appended = false;
   const usedIds = new Set<ID>(state.entries.map(e => e.id));
   const newId = (prefix: string): ID => {
     const id = meta.newId(prefix);
@@ -357,36 +450,35 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
     usedIds.add(id);
     return id;
   };
-  const addEntry = (scope: Scope, data: EntryData, actorId = actor.sessionId): ID => {
+  const addEntry = (scope: Scope, data: EntryData): ID => {
     const id = newId('E');
     seq += 1;
-    next.entries.push({ id, seq, at: meta.at, scope: tidy(scope), actor: actorId, data });
+    next.entries.push({ id, seq, at: meta.at, scope: tidy(scope), actor: actor.sessionId, data });
     entryIds.push(id);
-    changed = true;
+    appended = true;
     return id;
   };
   const ackedInBatch = new Set<ID>();
-  const touchedBets = new Map<ID, boolean>(); // betId -> material change seen
-  const markMaterial = (betId: ID, material: boolean) => touchedBets.set(betId, (touchedBets.get(betId) ?? false) || material);
-  const pendingChanges: { entity: 'node' | 'bet' | 'deliverable'; id: ID; before: unknown; reason: string; sourceIds: ID[] }[] = [];
+  const editedBets = new Set<ID>(); // bets with a bet.put / deliverable.put earlier in this batch
+  // Net diff bookkeeping: one change entry per touched entity, from the state before the batch to the final state.
+  const touched: { entity: EntityKind; id: ID; reasons: string[]; sourceIds: ID[] }[] = [];
+  const touch = (entity: EntityKind, id: ID, reason: string, sourceIds: ID[]) => {
+    let t = touched.find(x => x.entity === entity && x.id === id);
+    if (!t) touched.push((t = { entity, id, reasons: [], sourceIds: [] }));
+    if (!t.reasons.includes(reason)) t.reasons.push(reason);
+    for (const s of sourceIds) if (!t.sourceIds.includes(s)) t.sourceIds.push(s);
+  };
+  const newBets = new Set<ID>();
 
   for (const cmd of req.commands) {
     const ix = index(next);
     switch (cmd.type) {
       case 'submit': {
         checkSubmitScope(ix, actor, cmd.scope, cmd.payload);
-        if (cmd.payload.kind === 'ticket_state') {
-          const dup = ticketStateDuplicate(next, cmd.payload, cmd.dedupeKey);
-          if (dup) {
-            entryIds.push(dup);
-            break;
-          }
-        } else if (cmd.dedupeKey) {
-          const dup = next.entries.find(e => e.data.kind === 'report' && e.data.dedupeKey === cmd.dedupeKey);
-          if (dup) {
-            entryIds.push(dup.id);
-            break;
-          }
+        const dup = findDuplicate(next, cmd.payload, cmd.dedupeKey);
+        if (dup) {
+          entryIds.push(dup);
+          break;
         }
         addEntry(cmd.scope, { kind: 'report', from: actor, payload: cmd.payload, ...(cmd.dedupeKey ? { dedupeKey: cmd.dedupeKey } : {}) });
         break;
@@ -397,18 +489,18 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
         if (old) {
           const oldRoot = rootOf(ix.nodes, old.id);
           if (old.parentId === null && v.parentId !== null) invalid(`node ${v.id} is a root; a root cannot be moved under another node`);
+          if (old.parentId !== null && v.parentId === null) invalid(`node ${v.id} cannot become a new root; roots stay stable (retire it or move it within its root)`);
           if (v.parentId !== null && oldRoot !== null) {
             const nodesAfter = new Map(ix.nodes);
             nodesAfter.set(v.id, v);
             const newRoot = rootOf(nodesAfter, v.id);
             if (newRoot !== null && newRoot !== oldRoot) invalid(`node ${v.id} cannot move to another root (${oldRoot} -> ${newRoot})`);
           }
-          if (equal(old, v)) break;
           next.nodes = next.nodes.map(n => (n.id === v.id ? clone(v) : n));
         } else {
           next.nodes.push(clone(v));
         }
-        pendingChanges.push({ entity: 'node', id: v.id, before: old ?? null, reason: cmd.reason, sourceIds: cmd.sourceIds });
+        touch('node', v.id, cmd.reason, cmd.sourceIds);
         break;
       }
       case 'bet.put': {
@@ -418,61 +510,51 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
           if (old.kind !== v.kind) invalid(`bet ${v.id}: kind is immutable (${old.kind} -> ${v.kind})`);
           if (old.rootId !== v.rootId) invalid(`bet ${v.id}: rootId is immutable`);
           v.startSeq = old.startSeq;
-          v.planVersion = old.planVersion; // reducer, not AI, decides the version (bumped below)
-          if (equal(old, v)) break;
-          const material = BET_MATERIAL.some(k => !equal((old as Record<string, unknown>)[k], (v as Record<string, unknown>)[k]));
-          markMaterial(v.id, material);
+          v.planVersion = old.planVersion; // reducer, not AI, decides the version (settled after the loop)
           next.bets = next.bets.map(b => (b.id === v.id ? v : b));
         } else {
           v.planVersion = 1;
           v.startSeq = seq + 1; // the seq of the first entry this batch writes
-          markMaterial(v.id, false);
+          newBets.add(v.id);
           next.bets.push(v);
         }
-        pendingChanges.push({ entity: 'bet', id: v.id, before: old ?? null, reason: cmd.reason, sourceIds: cmd.sourceIds });
+        editedBets.add(v.id);
+        touch('bet', v.id, cmd.reason, cmd.sourceIds);
         break;
       }
       case 'deliverable.put': {
         const v = cmd.value;
         const old = ix.deliverables.get(v.id);
-        if (old) {
-          if (old.betId !== v.betId) invalid(`deliverable ${v.id}: betId is immutable`);
-          if (equal(old, v)) break;
-          const material = !equal(old.spec, v.spec) || !equal(old.selectedArtifactIds, v.selectedArtifactIds) || !equal(old.acceptance, v.acceptance);
-          if (material && before.bets.has(v.betId)) markMaterial(v.betId, true);
-          next.deliverables = next.deliverables.map(d => (d.id === v.id ? clone(v) : d));
-        } else {
-          next.deliverables.push(clone(v));
-          if (before.bets.has(v.betId)) markMaterial(v.betId, true); // adding a row to an existing bet changes its design
-        }
-        pendingChanges.push({ entity: 'deliverable', id: v.id, before: old ?? null, reason: cmd.reason, sourceIds: cmd.sourceIds });
+        if (old && old.betId !== v.betId) invalid(`deliverable ${v.id}: betId is immutable`);
+        if (old) next.deliverables = next.deliverables.map(d => (d.id === v.id ? clone(v) : d));
+        else next.deliverables.push(clone(v));
+        editedBets.add(v.betId);
+        touch('deliverable', v.id, cmd.reason, cmd.sourceIds);
         break;
       }
       case 'entry.add': {
         const d = cmd.data;
+        checkScopeConsistent(ix, cmd.scope);
         if (d.kind === 'artifact_review' && !isEntryKind(ix.entries.get(d.artifactId), 'artifact')) throw new OrgError('not_found', `artifact ${d.artifactId} is not an artifact entry`);
-        if (d.kind === 'observation' && !isEntryKind(ix.entries.get(d.runId), 'run')) throw new OrgError('not_found', `run ${d.runId} is not a run entry`);
+        if (d.kind === 'observation') {
+          const run = ix.entries.get(d.runId);
+          if (!isEntryKind(run, 'run')) throw new OrgError('not_found', `run ${d.runId} is not a run entry`);
+          if (cmd.scope.betId && cmd.scope.betId !== run.data.snapshot.betId) invalid(`observation scoped to bet ${cmd.scope.betId}, but run ${d.runId} belongs to ${run.data.snapshot.betId}`);
+        }
         addEntry(cmd.scope, clone(d));
         break;
       }
       case 'run.freeze': {
         const bet = ix.bets.get(cmd.betId);
         if (!bet) throw new OrgError('not_found', `bet ${cmd.betId} does not exist`);
-        if (touchedBets.get(cmd.betId)) invalid(`bet ${cmd.betId}: freeze a run in its own batch, not together with plan edits`);
+        if (bet.phase === 'closed') invalid(`bet ${cmd.betId} is closed; reopen it (explore/execute/review) before freezing another run`);
+        if (editedBets.has(cmd.betId)) invalid(`bet ${cmd.betId}: freeze a run in its own batch, not together with plan edits`);
         if (bet.planVersion !== cmd.expectedPlanVersion)
           throw new OrgError('stale', `bet ${cmd.betId} is at planVersion ${bet.planVersion}, not ${cmd.expectedPlanVersion}: do not reconstruct a run from a newer plan`);
         const snapshot = snapshotRun(next, cmd.betId, cmd.artifactOverrides);
         addEntry(
           { rootId: bet.rootId, betId: bet.id },
-          {
-            kind: 'run',
-            mode: cmd.mode,
-            participant: cmd.participant,
-            context: cmd.context,
-            occurredAt: cmd.occurredAt ?? meta.at,
-            snapshot,
-            ...(cmd.retrospective ? { retrospective: true } : {}),
-          },
+          { kind: 'run', mode: cmd.mode, participant: cmd.participant, context: cmd.context, occurredAt: cmd.occurredAt ?? meta.at, snapshot, ...(cmd.retrospective ? { retrospective: true } : {}) },
         );
         break;
       }
@@ -488,34 +570,43 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
     }
   }
 
-  // planVersion: exactly one bump per batch for a bet whose material design changed.
-  for (const [betId, material] of touchedBets) {
-    if (!material) continue;
+  // planVersion: one bump per batch when the bet's material design differs between before and after the batch.
+  const finalDeliverables = (betId: ID, s: State) => s.deliverables.filter(d => d.betId === betId).map(d => ({ id: d.id, spec: d.spec, acceptance: d.acceptance, selectedArtifactIds: d.selectedArtifactIds }));
+  for (const betId of editedBets) {
     const old = before.bets.get(betId);
-    if (!old) continue;
+    const cur = next.bets.find(b => b.id === betId);
+    if (!old || !cur) continue;
+    const betMaterial = BET_MATERIAL.some(k => !equal((old as Record<string, unknown>)[k], (cur as Record<string, unknown>)[k]));
+    const rowsMaterial = !equal(finalDeliverables(betId, state), finalDeliverables(betId, next));
+    if (!betMaterial && !rowsMaterial) continue;
+    if (old.phase === 'closed' && cur.phase === 'closed') invalid(`bet ${betId} is closed; reopen it before changing its experiment design (its review history is kept)`);
     next.bets = next.bets.map(b => (b.id === betId ? { ...b, planVersion: old.planVersion + 1 } : b));
+    if (rowsMaterial && !betMaterial) {
+      const rowSources = touched.filter(t => t.entity === 'deliverable' && next.deliverables.find(d => d.id === t.id)?.betId === betId);
+      touch('bet', betId, `planVersion ${old.planVersion + 1}: deliverable design changed (${rowSources.map(t => t.id).join(', ')})`, rowSources.flatMap(t => t.sourceIds));
+    }
   }
 
-  // change entries for every actual entity diff, with final values.
+  // change entries: net diff per touched entity, with every reason and source that touched it.
   const sourceIndex = new Set(next.entries.map(e => e.id));
-  for (const c of pendingChanges) {
-    for (const s of c.sourceIds) if (!sourceIndex.has(s)) throw new OrgError('not_found', `source ${s} is not an entry`);
-    const list = c.entity === 'node' ? next.nodes : c.entity === 'bet' ? next.bets : next.deliverables;
-    const after = (list as { id: ID }[]).find(x => x.id === c.id);
-    if (equal(c.before, after)) continue;
-    addEntry(scopeFor(next, c.entity, c.id), { kind: 'change', entity: c.entity, entityId: c.id, before: c.before, after: clone(after), reason: c.reason, sourceIds: c.sourceIds });
+  for (const t of touched) {
+    for (const s of t.sourceIds) if (!sourceIndex.has(s)) throw new OrgError('not_found', `source ${s} is not an entry`);
+    const beforeValue = (listOf(state, t.entity) as { id: ID }[]).find(x => x.id === t.id) ?? null;
+    const after = (listOf(next, t.entity) as { id: ID }[]).find(x => x.id === t.id);
+    if (equal(beforeValue, after)) continue;
+    addEntry(scopeFor(next, t.entity, t.id), { kind: 'change', entity: t.entity, entityId: t.id, before: clone(beforeValue), after: clone(after), reason: t.reasons.join('; '), sourceIds: t.sourceIds });
   }
 
   const errors = validate(next);
   if (errors.length) invalid(`batch rejected: ${errors.length} invariant violation(s)`, errors);
-  if (!changed) return { state, result: { revision: state.revision, entryIds } };
+  if (!appended) return { state, result: { revision: state.revision, entryIds } };
   next.revision = state.revision + 1;
   return { state: next, result: { revision: next.revision, entryIds } };
 }
 
 export function applyRequest(doc: WorkspaceDoc, request: ApplyRequest, meta: ApplyMeta): { doc: WorkspaceDoc; result: ApplyResult; replayed: boolean } {
   const d = digest(request);
-  const receipt = doc.receipts[request.requestId];
+  const receipt = Object.hasOwn(doc.receipts, request.requestId) ? doc.receipts[request.requestId] : undefined;
   if (receipt) {
     if (receipt.digest !== d) throw new OrgError('conflict', `requestId ${request.requestId} was already used for a different payload`);
     return { doc, result: { revision: receipt.revision, entryIds: [...receipt.entryIds] }, replayed: true };

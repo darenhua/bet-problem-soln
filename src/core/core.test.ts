@@ -96,12 +96,33 @@ describe('seed and tree invariants', () => {
     expectOrg(() => run(s, TM, [{ type: 'bet.put', value: { ...bet, scopeNodeIds: ['P1', 'R2'] }, reason: 'x', sourceIds: [] }]), 'invalid');
   });
 
-  it('never promotes a parent because children are green, and no verified without evidence', () => {
-    const s1 = run(SEED, EXEC, [submit(ctx('tests pass'), { betId: 'B-SAT', deliverableId: 'D-FLOW' })]).state;
-    const reportId = s1.entries.at(-1)!.id;
-    const s2 = run(s1, TM, [{ type: 'node.put', value: { ...s1.nodes.find(n => n.id === 'C1')!, stage: 'verified', evidenceIds: [reportId] }, reason: 'tests', sourceIds: [reportId] }]).state;
-    expect(s2.nodes.find(n => n.id === 'S1')!.stage).toBe('framed');
-    expectOrg(() => run(s2, TM, [{ type: 'node.put', value: { ...s2.nodes.find(n => n.id === 'S1')!, stage: 'verified' }, reason: 'children green', sourceIds: [] }]), 'invalid');
+  it('never promotes a parent because children are green; technical verification goes through an internal output-check run', () => {
+    const s1 = run(SEED, TM, [{ type: 'run.freeze', betId: 'B-QUEST', expectedPlanVersion: 1, mode: 'internal', participant: 'fixture suite', context: 'deterministic checks' }]).state;
+    const runId = s1.entries.at(-1)!.id;
+    const s2 = run(s1, TM, [{ type: 'entry.add', scope: { betId: 'B-QUEST' }, data: { kind: 'observation', runId, value: { kind: 'output_check', text: 'criteria retrieved in 5/5 fixtures', passed: true }, provenance: 'measured', sourceExcerpt: 'vitest 5 passed', refs: [] } }]).state;
+    const obsId = s2.entries.at(-1)!.id;
+    const s3 = run(s2, TM, [{ type: 'node.put', value: { ...s2.nodes.find(n => n.id === 'C1')!, stage: 'verified', evidenceIds: [obsId] }, reason: 'deterministic checks', sourceIds: [obsId] }]).state;
+    expect(s3.nodes.find(n => n.id === 'C1')!.stage).toBe('verified');
+    expect(s3.nodes.find(n => n.id === 'S1')!.stage).toBe('framed'); // no cascade
+    expectOrg(() => run(s3, TM, [{ type: 'node.put', value: { ...s3.nodes.find(n => n.id === 'S1')!, stage: 'verified' }, reason: 'children green', sourceIds: [] }]), 'invalid');
+    // execution / context reports are progress, not evidence
+    const s4 = run(s3, EXEC, [submit(ctx('tests pass'), { betId: 'B-SAT', deliverableId: 'D-FLOW' })]).state;
+    const reportId = s4.entries.at(-1)!.id;
+    expectOrg(() => run(s4, TM, [{ type: 'node.put', value: { ...s4.nodes.find(n => n.id === 'F1')!, stage: 'prototyped', evidenceIds: [reportId] }, reason: 'x', sourceIds: [] }]), 'invalid');
+  });
+
+  it('a non-root node cannot become a new root', () => {
+    const c1 = SEED.nodes.find(n => n.id === 'C1')!;
+    expectOrg(() => run(SEED, TM, [{ type: 'node.put', value: { ...c1, parentId: null }, reason: 'split', sourceIds: [] }]), 'invalid');
+  });
+
+  it('node evidence must come from the same root', () => {
+    const s1 = run(SEED, TM, [
+      { type: 'node.put', value: node('R2', null), reason: 'second root', sourceIds: [] },
+      { type: 'entry.add', scope: { rootId: 'G1' }, data: { kind: 'artifact', label: 'a', approach: 'a', refs: [] } },
+    ]).state;
+    const art = s1.entries.find(e => e.data.kind === 'artifact')!.id;
+    expectOrg(() => run(s1, TM, [{ type: 'node.put', value: { ...s1.nodes.find(n => n.id === 'R2')!, stage: 'prototyped', evidenceIds: [art] }, reason: 'x', sourceIds: [] }]), 'invalid');
   });
 });
 
@@ -138,7 +159,39 @@ describe('bets', () => {
 
   it('bet kind and root are immutable', () => {
     const sat = SEED.bets.find(b => b.id === 'B-SAT')!;
-    expectOrg(() => run(SEED, TM, [{ type: 'bet.put', value: { ...sat, kind: 'output', outputGoal: 'x', supportsDeliverableId: null } as never, reason: 'x', sourceIds: [] }]), 'invalid');
+    const { outcome: _o, ...rest } = sat as Extract<State['bets'][number], { kind: 'outcome' }>;
+    const asOutput = { ...rest, kind: 'output', outputGoal: 'x', supportsDeliverableId: null } as State['bets'][number];
+    const e1 = expectOrg(() => run(SEED, TM, [{ type: 'bet.put', value: asOutput, reason: 'x', sourceIds: [] }]), 'invalid');
+    expect(e1.message).toMatch(/kind is immutable/);
+    const e2 = expectOrg(() => run(SEED, TM, [{ type: 'bet.put', value: { ...sat, rootId: 'P1' }, reason: 'x', sourceIds: [] }]), 'invalid');
+    expect(e2.message).toMatch(/rootId is immutable/);
+  });
+
+  it('startSeq is the seq of the first entry the creating batch writes, on a non-empty log', () => {
+    const s1 = run(SEED, EXEC, [submit(ctx('a'), { betId: 'B-SAT', deliverableId: 'D-FLOW' })]).state;
+    const quest = SEED.bets.find(b => b.id === 'B-QUEST')!;
+    const s2 = run(s1, TM, [
+      { type: 'bet.put', value: { ...quest, id: 'B-Z', supportsDeliverableId: null } as State['bets'][number], reason: 'new', sourceIds: [] },
+      { type: 'deliverable.put', value: { ...SEED.deliverables.find(d => d.id === 'D-QUEST')!, id: 'D-Z', betId: 'B-Z' }, reason: 'row', sourceIds: [] },
+    ]).state;
+    expect(s2.bets.find(b => b.id === 'B-Z')!.startSeq).toBe(2);
+    expect(s2.entries.find(e => e.seq === 2)!.data.kind).toBe('change');
+  });
+
+  it('a closed bet must be reopened before its design changes or another run is frozen', () => {
+    const quest = SEED.bets.find(b => b.id === 'B-QUEST')!;
+    const review = { verdict: 'inconclusive' as const, summary: 's', limitations: 'l', evidenceIds: [], nextBetContext: 'n' };
+    const s1 = run(SEED, TM, [{ type: 'bet.put', value: { ...quest, phase: 'closed', review }, reason: 'close', sourceIds: [] }]).state;
+    const closed = s1.bets.find(b => b.id === 'B-QUEST')!;
+    expectOrg(() => run(s1, TM, [{ type: 'bet.put', value: { ...closed, hypothesis: 'rewrite history' }, reason: 'x', sourceIds: [] }]), 'invalid');
+    expectOrg(() => run(s1, TM, [{ type: 'run.freeze', betId: 'B-QUEST', expectedPlanVersion: 1, mode: 'internal', participant: 'p', context: 'c' }]), 'invalid');
+    const s2 = run(s1, TM, [{ type: 'bet.put', value: { ...closed, phase: 'explore', hypothesis: 'sharper' }, reason: 'reopen with redesign', sourceIds: [] }]).state;
+    expect(s2.bets.find(b => b.id === 'B-QUEST')!.planVersion).toBe(2);
+  });
+
+  it('a supported or rejected verdict must cite actual evidence', () => {
+    const quest = SEED.bets.find(b => b.id === 'B-QUEST')!;
+    expectOrg(() => run(SEED, TM, [{ type: 'bet.put', value: { ...quest, phase: 'closed', review: { verdict: 'supported', summary: 's', limitations: 'l', evidenceIds: [], nextBetContext: 'n' } }, reason: 'x', sourceIds: [] }]), 'invalid');
   });
 
   it('planVersion bumps once per batch only for material design change', () => {
@@ -316,6 +369,25 @@ describe('reports, roles, staleness and idempotency', () => {
       { type: 'node.put', value: node('BAD', 'MISSING'), reason: 'bad', sourceIds: [] },
     ]), 'invalid');
     expect(JSON.stringify(SEED)).toBe(snapshot);
+  });
+
+  it('a dedupeKey reused for a different report is a conflict, not a silent drop', () => {
+    const s1 = run(SEED, EXEC, [submit(ctx('first'), { betId: 'B-SAT', deliverableId: 'D-FLOW' }, 'k1')]).state;
+    expectOrg(() => run(s1, EXEC, [submit(ctx('different'), { betId: 'B-SAT', deliverableId: 'D-FLOW' }, 'k1')]), 'conflict');
+  });
+
+  it('results reports cannot invent question or metric ids', () => {
+    const s1 = run(SEED, TM, [{ type: 'run.freeze', betId: 'B-SAT', expectedPlanVersion: 1, mode: 'external', participant: 'P', context: 'c' }]).state;
+    const runId = s1.entries.at(-1)!.id;
+    expectOrg(() => run(s1, REV, [submit({ kind: 'results', runId, rawNotes: 'n', observations: [{ value: { kind: 'question', questionId: 'Q-FAKE', answer: 'a' }, provenance: 'participant_said', sourceExcerpt: '', refs: [] }] }, { betId: 'B-SAT' })]), 'invalid');
+  });
+
+  it('a bound session must scope its report to its bet; a bet manager may propose a new bet id', () => {
+    expectOrg(() => run(SEED, EXEC, [submit(ctx('unscoped'), {})]), 'invalid');
+    const quest = SEED.bets.find(b => b.id === 'B-QUEST')!;
+    const proposal: Report = { kind: 'bet_proposal', bet: { ...quest, id: 'B-FRESH' }, deliverables: [{ ...SEED.deliverables.find(d => d.id === 'D-QUEST')!, id: 'D-FRESH', betId: 'B-FRESH' }], reason: 'next bet' };
+    const s = run(SEED, BM, [submit(proposal, { betId: 'B-FRESH' })]).state;
+    expect(s.entries.at(-1)!.data.kind).toBe('report');
   });
 
   it('results need a frozen run; reviews need persisted evidence', () => {
