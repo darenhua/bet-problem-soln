@@ -468,7 +468,7 @@ export function BetView({ state, betId, prompt, selectBet }: { state: State; bet
               <CopyPrompt label="Copy execution prompt" text={prompt({ role: 'execution', purpose: 'execute', betId, deliverableId: id })} />
               {phase === 'execute' && <CopyPrompt label="Copy sync prompt" text={prompt({ role: 'execution', purpose: 'sync', betId, deliverableId: id })} />}
             </div>
-          ) : <span className="muted small">{phase === 'closed' ? 'closed' : 'not specified yet'}</span>,
+          ) : <span className="muted small">{phase === 'closed' ? 'closed' : 'execution starts once its Linear project and tickets exist'}</span>,
         };
       }} />
 
