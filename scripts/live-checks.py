@@ -78,15 +78,23 @@ def main(cmd, *args):
                 return
         sys.exit(1)
     elif cmd == 'setup':  # the setup batch: one goal, bet B-LIVE, deliverable D-LIVE linking the ticket
+        # D-LIVE is `implementing` only with its Linear project (optional second argument: {"id","url","name"}, as
+        # list_projects / get_project return it); the reducer refuses implementing without one. DRE-6 is in no project,
+        # so by default the row stays `exploring` with the ticket linked: the mod tracks a stored ticket either way.
         i, t = json.load(sys.stdin), args[0]
+        project = json.loads(args[1]) if len(args) > 1 and args[1] else None
+        if project is not None:
+            project = {"id": project["id"], "url": project["url"], "name": project.get("name", "")}
         node = {"id": "G1", "parentId": None, "kind": "goal", "title": "Live check", "problem": "-", "rationale": "-", "context": "-",
                 "candidateSolution": "-", "dependsOnIds": [], "criterion": "-", "verificationScope": "-", "stage": "open", "evidenceIds": []}
         bet = {"id": "B-LIVE", "kind": "output", "rootId": "G1", "targetNodeId": "G1", "scopeNodeIds": ["G1"], "title": "Live check",
                "hypothesis": "-", "outputGoal": "-", "supportsDeliverableId": None,
                "protocol": {"task": "-", "baseline": "-", "successCriterion": "-", "questions": [], "metrics": []},
                "dueAt": None, "phase": "execute", "planVersion": 1, "startSeq": 0, "nextAction": "-", "review": None}
-        deliv = {"id": "D-LIVE", "betId": "B-LIVE", "spec": {"kind": "artifact", "desiredOutput": "-", "approach": "-", "format": "-"},
-                 "acceptance": ["-"], "status": "specified", "tickets": [{"id": t, "url": i['url'], "title": i['title'], "nodeIds": ["G1"]}],
+        deliv = {"id": "D-LIVE", "betId": "B-LIVE", "title": "Live check", "linearProject": project,
+                 "spec": {"kind": "artifact", "desiredOutput": "-", "approach": "-", "format": "-"},
+                 "acceptance": ["-"], "status": "implementing" if project else "exploring",
+                 "tickets": [{"id": t, "url": i['url'], "title": i['title'], "nodeIds": ["G1"]}],
                  "selectedArtifactIds": [], "readyEvidenceIds": []}
         cmds = [{"type": ty, "reason": "live check", "sourceIds": [], "value": v} for ty, v in (("node.put", node), ("bet.put", bet), ("deliverable.put", deliv))]
         print(json.dumps({"expectedRevision": 0, "requestId": "live-setup", "commands": cmds}))

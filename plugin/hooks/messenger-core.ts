@@ -248,23 +248,69 @@ export function parseJson(text: string): unknown {
   }
 }
 
-/** Ticket ids linked to the bound session: its deliverable's, or every deliverable of its bet. */
-export function linkedTickets(state: unknown, binding: Binding): string[] {
-  if (typeof state !== 'object' || state === null) return [];
+/** A Linear project the bound session tracks: a deliverable's project, or its bet's explore project (`deliverableId` null). */
+export type TrackedProject = { id: string; name: string; betId: string; deliverableId: string | null };
+/** What the bound session tracks: the tickets already linked (deliverable tickets and explore tickets) and the projects to list. */
+export type Tracked = { tickets: string[]; projects: TrackedProject[] };
+
+const strOf = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+const ticketIdsOf = (v: unknown): string[] =>
+  Array.isArray(v) ? v.flatMap(t => { const id = strOf(typeof t === 'object' && t !== null ? (t as { id?: unknown }).id : null); return id ? [id] : []; }) : [];
+const projectOf = (v: unknown): { id: string; name: string } | null => {
+  if (typeof v !== 'object' || v === null) return null;
+  const id = strOf((v as { id?: unknown }).id);
+  return id ? { id, name: strOf((v as { name?: unknown }).name) ?? id } : null;
+};
+
+/**
+ * What the bound session tracks (docs/LINEAR-MCP.md "Discovery"): an execution session bound to a deliverable tracks
+ * that deliverable's tickets and Linear project; a session bound only to a bet tracks every deliverable's tickets and
+ * project, plus the bet's explore tickets and explore project. Stored tickets stay tracked even when no project lists them.
+ */
+export function trackedLinks(state: unknown, binding: Binding): Tracked {
+  const out: Tracked = { tickets: [], projects: [] };
+  if (typeof state !== 'object' || state === null) return out;
+  const addTickets = (ids: string[]) => { for (const id of ids) if (!out.tickets.includes(id)) out.tickets.push(id); };
+  const addProject = (p: { id: string; name: string } | null, betId: string, deliverableId: string | null) => {
+    if (p && !out.projects.some(x => x.id === p.id)) out.projects.push({ ...p, betId, deliverableId });
+  };
   const ds = (state as { deliverables?: unknown }).deliverables;
-  if (!Array.isArray(ds)) return [];
-  const ids: string[] = [];
-  for (const d of ds) {
+  if (Array.isArray(ds)) for (const d of ds) {
     if (typeof d !== 'object' || d === null) continue;
-    const del = d as { id?: unknown; betId?: unknown; tickets?: unknown };
+    const del = d as { id?: unknown; betId?: unknown; tickets?: unknown; linearProject?: unknown };
     const mine = binding.deliverableId ? del.id === binding.deliverableId : binding.betId ? del.betId === binding.betId : false;
-    if (!mine || !Array.isArray(del.tickets)) continue;
-    for (const t of del.tickets) {
-      const id = typeof t === 'object' && t !== null ? (t as { id?: unknown }).id : undefined;
-      if (typeof id === 'string' && id && !ids.includes(id)) ids.push(id);
+    if (!mine) continue;
+    addTickets(ticketIdsOf(del.tickets));
+    addProject(projectOf(del.linearProject), strOf(del.betId) ?? '', strOf(del.id));
+  }
+  const bets = (state as { bets?: unknown }).bets;
+  if (!binding.deliverableId && binding.betId && Array.isArray(bets)) {
+    const bet = bets.find(b => typeof b === 'object' && b !== null && (b as { id?: unknown }).id === binding.betId) as { exploreTickets?: unknown; exploreProject?: unknown } | undefined;
+    if (bet) {
+      addTickets(ticketIdsOf(bet.exploreTickets));
+      addProject(projectOf(bet.exploreProject), binding.betId, null);
     }
   }
-  return ids;
+  return out;
+}
+
+/** Ticket ids linked to the bound session (see trackedLinks). */
+export function linkedTickets(state: unknown, binding: Binding): string[] {
+  return trackedLinks(state, binding).tickets;
+}
+
+/** The dedupe key of the context report that names a ticket found in a tracked project but not linked yet. */
+export const discoveredKey = (projectId: string, ticketId: string) => `linear-discovered:${projectId}:${ticketId}`;
+
+/** The context report for a ticket found in a tracked project but not linked: stable text (no status), so the key never conflicts. */
+export function discoveredReport(p: TrackedProject, t: { ticketId: string; url: string | null; title: string | null }): { kind: 'context'; text: string; refs: { label: string; uri: string }[] } {
+  const where = p.deliverableId ? `deliverable ${p.deliverableId}'s Linear project ${p.id} (${p.name})` : `bet ${p.betId}'s explore project ${p.id} (${p.name})`;
+  const link = p.deliverableId ? `add it to ${p.deliverableId}'s tickets with deliverable.put` : `add it to ${p.betId}'s exploreTickets with bet.put`;
+  return {
+    kind: 'context',
+    text: `Linear ticket ${t.ticketId}${t.title ? ` ("${t.title}")` : ''} is in ${where} but not linked yet; ${link}.`,
+    refs: [{ label: t.ticketId, uri: t.url ?? '' }].filter(r => r.uri !== ''),
+  };
 }
 
 // ---- texts the model reads (kept short) ----
@@ -299,6 +345,8 @@ export const TEXT = {
       : `Organizer: write your report with your skills as one Report JSON (kinds: context, bet_proposal, plan_patch, prototype_review, run_request, results, review; see the workspace contracts), save it to a file, then run: ${sh(org)} submit <file> --workspace ${sh(ws)} --session ${sid}`,
   managerSync: (org: string, ws: string) =>
     `Organizer: read the pending reports (${sh(org)} pending --workspace ${sh(ws)}) and the state (${sh(org)} read --workspace ${sh(ws)}), and reconcile them using your skills.`,
+  listFailed: (ids: string[]) =>
+    `Organizer: the mod could not list the issues of Linear project(s) ${ids.join(', ')}, so tickets made there since the last sync are not discovered; run /org-sync again later.`,
   syncRead: (ids: string[]) =>
     `Organizer: the mod could not read ${ids.join(', ')} itself. Call the Linear get_issue tool for each (include stateHistory) so the organizer records the verified states from those results.`,
   /** One line for a spooled submit: why (unreachable or a server error), and what the replay before it did. */

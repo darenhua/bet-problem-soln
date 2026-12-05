@@ -5,12 +5,12 @@
 // imports: everything outside goes through `$`.
 import type { EngineInterface, Register } from 'claude-code'
 import {
-  GET_ISSUE_FIELDS, LINEAR_SERVER, LINEAR_TOOL_RE, classifyChange, classifyLinearCall, crossCheck, dedupeKey,
-  deriveTransition, isFreshTransition, isMeaningful, parseCreateResult, parseIssueResult, resultJson,
-  saveResultUpdatedAt, transitionKey, type ParsedIssue,
+  GET_ISSUE_FIELDS, LINEAR_SERVER, LINEAR_TOOL_RE, LIST_ISSUES_FIELDS, LIST_ISSUES_MAX_PAGES, classifyChange, classifyLinearCall,
+  crossCheck, dedupeKey, deriveTransition, isFreshTransition, isMeaningful, parseCreateResult, parseIssueList, parseIssueResult,
+  resultJson, saveResultUpdatedAt, transitionKey, type ListedIssue, type ParsedIssue,
 } from './linear'
 import {
-  ATTACH_USAGE, TEXT, defaultOrgBin, isOrgSubmitCommand, linkedTickets, parseAttachArgs, parseJson,
+  ATTACH_USAGE, TEXT, defaultOrgBin, discoveredKey, discoveredReport, isOrgSubmitCommand, parseAttachArgs, parseJson, trackedLinks,
   parseSubmitError, parseSubmitOutput, pendingWakeText, rejectedSpoolItems, reportEntries, reportKindInCommand, resolvePath, wakeText,
   type Attached, type Binding, type SubmitError,
 } from './messenger-core'
@@ -195,6 +195,25 @@ async function readIssue($: $T, id: string): Promise<ParsedIssue | null> {
   }
 }
 
+/** Every ticket of a Linear project, by list_issues {project} (all pages up to the cap). Null when a page cannot be read. */
+async function listProjectIssues($: $T, project: string): Promise<ListedIssue[] | null> {
+  const out: ListedIssue[] = []
+  let cursor: string | null = null
+  for (let page = 0; page < LIST_ISSUES_MAX_PAGES; page++) {
+    try {
+      const r = await $.mcp.call(LINEAR_SERVER, 'list_issues', { project, fields: [...LIST_ISSUES_FIELDS], ...(cursor ? { cursor } : {}) })
+      const list = r.isError ? null : parseIssueList(r)
+      if (!list) return null
+      out.push(...list.issues)
+      if (!list.hasNextPage || !list.cursor) break
+      cursor = list.cursor
+    } catch {
+      return null
+    }
+  }
+  return out
+}
+
 const withNotes = <R extends { context?: readonly string[] }>(ran: R, notes: string[]): R =>
   notes.length ? { ...ran, context: [...(ran.context ?? []), ...notes] } : ran
 
@@ -210,10 +229,15 @@ export const register: Register = on => {
       const call = classifyLinearCall(String(e.tool), args)
       const output: unknown = ran.text ?? ran.result
       const notes: string[] = []
-      if (call.kind === 'create') {
+      if (call.kind === 'create' || call.kind === 'create-project' || call.kind === 'create-initiative') {
+        // Ids and URLs of what the session made, so the tree manager can link them (the bet manager's plan_patch
+        // carries the links; these context reports are the record that the entity exists).
         const made = parseCreateResult(output)
         if (made) {
-          const text = `Created Linear ticket ${made.identifier}${made.title ? `: ${made.title}` : ''}.`
+          const what = call.kind === 'create' ? 'ticket' : call.kind === 'create-project' ? 'project' : 'initiative'
+          const where = call.kind === 'create' && call.project ? ` in project ${call.project}`
+            : call.kind === 'create-project' && call.initiatives.length ? ` in initiative ${call.initiatives.join(', ')}` : ''
+          const text = `Created Linear ${what} ${made.identifier}${made.title ? `: ${made.title}` : ''}${where}.`
           notes.push(...(await submit($, c, { kind: 'context', text, refs: [{ label: made.identifier, uri: made.url }] })).notes)
         }
       } else if (call.kind === 'transition') {
@@ -347,9 +371,30 @@ export const register: Register = on => {
     }
 
     const state = await runOrg($, c.a.org, c.a.workspace, ['read'])
-    const tickets = state.ok ? linkedTickets(state.json, c.a.binding) : []
+    const tracked = state.ok ? trackedLinks(state.json, c.a.binding) : { tickets: [], projects: [] }
     if (!state.ok) lines.push(`could not read state: ${state.error}`)
     const known = state.ok ? knownKeys(state.json) : undefined
+    // Discovery: list each tracked project's issues, so tickets made there (by anyone) are found and named for linking.
+    const tickets = [...tracked.tickets]
+    const unlisted: string[] = []
+    let discovered = 0
+    for (const p of tracked.projects) {
+      const listed = await listProjectIssues($, p.id)
+      if (!listed) {
+        unlisted.push(p.id)
+        continue
+      }
+      for (const t of listed) {
+        if (tickets.includes(t.ticketId)) continue
+        tickets.push(t.ticketId)
+        discovered += 1
+        const key = discoveredKey(p.id, t.ticketId)
+        if (known?.has(key)) continue
+        notes.push(...(await submit($, c, discoveredReport(p, t), key, false)).notes)
+      }
+    }
+    if (tracked.projects.length) lines.push(`${tracked.projects.length} Linear project(s) listed${discovered ? `, ${discovered} unlinked ticket(s) found` : ''}${unlisted.length ? `, ${unlisted.length} unreadable` : ''}`)
+    if (unlisted.length) notes.push(TEXT.listFailed(unlisted))
     const unread: string[] = []
     for (const id of tickets) {
       const issue = await readIssue($, id)

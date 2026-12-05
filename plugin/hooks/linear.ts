@@ -17,7 +17,18 @@ export const LINEAR_TOOLS = {
   listIssues: 'mcp__claude_ai_Linear__list_issues',
   listIssueStatuses: 'mcp__claude_ai_Linear__list_issue_statuses',
   getIssueStatus: 'mcp__claude_ai_Linear__get_issue_status',
+  saveProject: 'mcp__claude_ai_Linear__save_project',
+  saveInitiative: 'mcp__claude_ai_Linear__save_initiative',
+  getProject: 'mcp__claude_ai_Linear__get_project',
+  listInitiatives: 'mcp__claude_ai_Linear__list_initiatives',
 } as const;
+/**
+ * The `fields` the mod asks list_issues for when it discovers a project's tickets (`list_issues {project, fields}`,
+ * verified 2026-12-05 on P-DRE-1). list_issues has no `stateHistory`: each new ticket is then read with get_issue.
+ */
+export const LIST_ISSUES_FIELDS = ['id', 'url', 'title', 'status', 'statusType'] as const;
+/** At most this many list_issues pages (`hasNextPage` / `cursor`) per project and sync. */
+export const LIST_ISSUES_MAX_PAGES = 10;
 /** The `fields` the mod asks get_issue for. `id` (the identifier) is always included by the server. */
 export const GET_ISSUE_FIELDS = ['uuid', 'url', 'title', 'status', 'statusType', 'updatedAt', 'stateHistory'] as const;
 /**
@@ -34,7 +45,12 @@ export type TicketState = { id: string; stateId: string; name: string; type: Tic
 
 export type LinearCall =
   | { kind: 'transition'; ticketId: string }
-  | { kind: 'create' }
+  /** save_issue without id; `project` is the project argument when given (the deliverable's or explore project). */
+  | { kind: 'create'; project?: string }
+  /** save_project without id: a deliverable's or a bet's explore project; `initiatives` from `addInitiatives`/`setInitiatives`. */
+  | { kind: 'create-project'; initiatives: string[] }
+  /** save_initiative without id: a bet's initiative. */
+  | { kind: 'create-initiative' }
   | { kind: 'read'; ticketId: string }
   | { kind: 'ignore' };
 
@@ -81,12 +97,37 @@ export function classifyLinearCall(toolName: string, args: unknown): LinearCall 
   if (name === null || !isObj(args)) return { kind: 'ignore' };
   const id = str(args.id);
   if (name === 'save_issue') {
-    if (id === null) return 'id' in args ? { kind: 'ignore' } : { kind: 'create' };
+    if (id === null) {
+      if ('id' in args) return { kind: 'ignore' };
+      const project = str(args.project);
+      return project === null ? { kind: 'create' } : { kind: 'create', project };
+    }
     const changes = STATE_CHANGING_SAVE_ARGS.some(k => args[k] !== undefined && args[k] !== null);
     return changes ? { kind: 'transition', ticketId: id } : { kind: 'ignore' };
   }
+  if (name === 'save_project' && !('id' in args)) {
+    const list = Array.isArray(args.addInitiatives) ? args.addInitiatives : Array.isArray(args.setInitiatives) ? args.setInitiatives : [];
+    return { kind: 'create-project', initiatives: list.filter((x): x is string => typeof x === 'string' && x.length > 0) };
+  }
+  if (name === 'save_initiative' && !('id' in args)) return { kind: 'create-initiative' };
   if (name === 'get_issue' && id !== null) return { kind: 'read', ticketId: id };
   return { kind: 'ignore' };
+}
+
+/** One ticket of a list_issues page. No state id and no history: a listing only finds tickets. */
+export type ListedIssue = { ticketId: string; url: string | null; title: string | null; status: string; statusType: TicketStateType };
+/** Parses a list_issues result (`{ issues: [...], hasNextPage, cursor }`). Null when it is an error or has no `issues`. */
+export function parseIssueList(input: unknown): { issues: ListedIssue[]; hasNextPage: boolean; cursor: string | null } | null {
+  const o = resultJson(input);
+  if (o === null || !Array.isArray(o.issues)) return null;
+  const issues: ListedIssue[] = [];
+  for (const i of o.issues) {
+    if (!isObj(i)) continue;
+    const ticketId = str(i.id);
+    if (ticketId === null) continue;
+    issues.push({ ticketId, url: str(i.url), title: str(i.title), status: typeof i.status === 'string' ? i.status : '', statusType: normalizeStateType(i.statusType) });
+  }
+  return { issues, hasNextPage: o.hasNextPage === true, cursor: str(o.cursor) };
 }
 
 /** The JSON object a tool result carries: structuredContent, JSON in text blocks, a raw string, or an object. */
@@ -194,14 +235,17 @@ export function dedupeKey(before: TicketState | null, after: TicketState): strin
   return after.updatedAt ? `${base}:${after.updatedAt}` : base;
 }
 
-/** Parses a save_issue create result into the new ticket's reference. */
+/**
+ * Parses a create result into the new entity's reference: a save_issue result (`id` identifier, `url`, `title`), or a
+ * save_project / save_initiative result, assumed shaped like get_project (`id`, `url`, `name`; not yet seen live).
+ */
 export function parseCreateResult(input: unknown): { identifier: string; uuid: string | null; url: string; title: string } | null {
   const o = resultJson(input);
   if (o === null) return null;
   const identifier = str(o.id);
   const url = str(o.url);
   if (identifier === null || url === null) return null;
-  return { identifier, uuid: str(o.uuid), url, title: typeof o.title === 'string' ? o.title : '' };
+  return { identifier, uuid: str(o.uuid), url, title: typeof o.title === 'string' ? o.title : typeof o.name === 'string' ? o.name : '' };
 }
 
 /** save_issue's result has status + statusType but no state id: a cross-check, never the source. */

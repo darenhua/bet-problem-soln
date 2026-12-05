@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { TicketState as TicketStateSchema } from '../core/types';
 import {
   LINEAR_TOOLS, classifyLinearCall, classifyChange, crossCheck, dedupeKey, deriveTransition, isFreshTransition,
-  isMeaningful, normalizeStateType, parseCreateResult, parseIssueResult, saveResultUpdatedAt, transitionKey,
+  isMeaningful, normalizeStateType, parseCreateResult, parseIssueList, parseIssueResult, saveResultUpdatedAt, transitionKey, LIST_ISSUES_FIELDS,
   type TicketState,
 } from './linear';
 
@@ -247,5 +247,40 @@ describe('completed vs canceled vs reopened', () => {
     const t = deriveTransition(parseIssueResult(fixture.mcpCallResult))!;
     expect(classifyChange(t.before, t.after)).toBe('canceled');
     expect(isMeaningful(t.before, t.after)).toBe(true);
+  });
+});
+
+describe('projects, initiatives and project listings (flow 3)', () => {
+  it('classifies creates of a project (with its initiative), an initiative, and a ticket in a project; updates are ignored', () => {
+    expect(classifyLinearCall(LINEAR_TOOLS.saveProject, { name: 'D-FLOW · flow', addTeams: ['DRE'], addInitiatives: ['B-SAT · intent'] })).toEqual({ kind: 'create-project', initiatives: ['B-SAT · intent'] });
+    expect(classifyLinearCall(LINEAR_TOOLS.saveProject, { name: 'x', setTeams: ['DRE'] })).toEqual({ kind: 'create-project', initiatives: [] });
+    expect(classifyLinearCall(LINEAR_TOOLS.saveProject, { id: 'P-DRE-2', name: 'renamed' })).toEqual({ kind: 'ignore' });
+    expect(classifyLinearCall(LINEAR_TOOLS.saveInitiative, { name: 'B-SAT · intent' })).toEqual({ kind: 'create-initiative' });
+    expect(classifyLinearCall(LINEAR_TOOLS.saveInitiative, { id: 'I-1', status: 'Active' })).toEqual({ kind: 'ignore' });
+    expect(classifyLinearCall(LINEAR_TOOLS.saveIssue, { team: 'DRE', title: 't', project: 'P-DRE-2' })).toEqual({ kind: 'create', project: 'P-DRE-2' });
+  });
+
+  it('parses a real list_issues page (team DRE, 2026-12-05) and an empty project listing (P-DRE-1)', () => {
+    const page = JSON.stringify({
+      issues: [{ id: 'DRE-6', uuid: '99493c7f-2e96-46c5-8505-a6096a91ca15', title: '[organizer test] Linear MCP create/read/update check — safe to ignore', url: 'https://linear.app/daren-dream/issue/DRE-6/x', status: 'Canceled', statusType: 'canceled', team: 'Dream' }],
+      hasNextPage: true, cursor: '9abc1169-de0c-40a5-937f-8ad180acbce3',
+    });
+    expect(parseIssueList(mcp(page))).toEqual({
+      issues: [{ ticketId: 'DRE-6', url: 'https://linear.app/daren-dream/issue/DRE-6/x', title: '[organizer test] Linear MCP create/read/update check — safe to ignore', status: 'Canceled', statusType: 'canceled' }],
+      hasNextPage: true, cursor: '9abc1169-de0c-40a5-937f-8ad180acbce3',
+    });
+    expect(parseIssueList(mcp('{"issues":[],"hasNextPage":false}'))).toEqual({ issues: [], hasNextPage: false, cursor: null });
+    expect(parseIssueList(mcp('Project not found', true))).toBeNull();
+    expect(parseIssueList(mcp('{"id":"DRE-6"}'))).toBeNull();
+  });
+
+  it('parses a project create result shaped like get_project (id, url, name)', () => {
+    expect(parseCreateResult(mcp(JSON.stringify({ id: 'P-DRE-1', uuid: 'cf6767e4-9021-4413-a5c7-9009a6555a08', name: 'Dream Team', url: 'https://linear.app/daren-dream/project/dream-team-95a7dbae587f' }))))
+      .toEqual({ identifier: 'P-DRE-1', uuid: 'cf6767e4-9021-4413-a5c7-9009a6555a08', url: 'https://linear.app/daren-dream/project/dream-team-95a7dbae587f', title: 'Dream Team' });
+  });
+
+  it('asks list_issues only for fields it has (no stateHistory there)', () => {
+    expect([...LIST_ISSUES_FIELDS]).toEqual(['id', 'url', 'title', 'status', 'statusType']);
+    expect(LIST_ISSUES_FIELDS as readonly string[]).not.toContain('stateHistory');
   });
 });
