@@ -91,5 +91,7 @@ describe('explore prompt', () => {
     const p = renderStartPrompt(s, { role: 'bet-manager', purpose: 'explore', workspacePath: WS, orgBin, betId: 'B-NEW' });
     expect(p).toMatch(/B-NEW is still a pending proposal \(E1\)/);
     expect(p).toContain('D-NEW-P (person, exploring): Two peers with a real writing task');
+    expect(p).not.toMatch(/turn them into a plan_patch/);
+    expect(p).toMatch(/a revised bet_proposal while the bet is still pending/);
   });
 });

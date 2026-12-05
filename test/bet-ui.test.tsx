@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { BetHeaderRows, BetList, ProposedBetView } from '../src/ui/App';
+import { BetHeaderRows, BetList, BetView, ProposedBetView } from '../src/ui/App';
 import { selectProposedBets } from '../src/core/select';
 import { State, type Bet, type Deliverable, type Entry } from '../src/core/types';
 
@@ -66,5 +66,14 @@ describe('bet header: one-liner hypothesis and deliverables', () => {
     expect(html).toContain('Deliverables');
     expect(html).toContain('An ask that shows whether they come back');
     expect(html).toContain('exploring');
+  });
+});
+
+describe('bet header: target and scope', () => {
+  it('a committed bet does not repeat its target in the scope list', () => {
+    const html = renderToStaticMarkup(<BetView state={SEED} betId="B-QUEST" prompt={prompt} selectBet={noop} />);
+    const kv = html.slice(html.indexOf('Target / scope'), html.indexOf('Due'));
+    expect(kv.match(/Clarify intent with low effort/g)).toHaveLength(1);
+    expect(kv).toContain('Turn rant into a usable intent brief');
   });
 });

@@ -381,7 +381,7 @@ export function ProposedBetView({ state, p, prompt }: { state: State; p: Propose
 
 // ---------------------------------------------------------------- BetView
 
-function BetView({ state, betId, prompt, selectBet }: { state: State; betId: string; prompt: PromptFn; selectBet: (id: string) => void }) {
+export function BetView({ state, betId, prompt, selectBet }: { state: State; betId: string; prompt: PromptFn; selectBet: (id: string) => void }) {
   const v: BetViewModel | null = selectBetView(state, betId);
   if (!v) {
     const p = selectProposedBets(state).find((x) => x.bet.id === betId);
@@ -408,7 +408,7 @@ function BetView({ state, betId, prompt, selectBet }: { state: State; betId: str
 
       <table className="kv">
         <tbody>
-          <BetHeaderRows bet={bet} claim={v.claim} deliverables={v.deliverables.map((d) => d.deliverable)} target={v.target.title ?? v.target.id} scope={v.scope.map((s) => s.title ?? s.id)} />
+          <BetHeaderRows bet={bet} claim={v.claim} deliverables={v.deliverables.map((d) => d.deliverable)} target={v.target.title ?? v.target.id} scope={v.scope.filter((s) => s.id !== bet.targetNodeId).map((s) => s.title ?? s.id)} />
           {v.parentBet && <tr><th scope="row">Supports</th><td>{v.parentBet.deliverableId} of <button type="button" className="link" onClick={() => selectBet(v.parentBet!.id)}>{v.parentBet.title}</button></td></tr>}
           {v.supportBets.length > 0 && <tr><th scope="row">Supported by</th><td>{v.supportBets.map((s, i) => <span key={s.id}>{i > 0 && ', '}<button type="button" className="link" onClick={() => selectBet(s.id)}>{s.title}</button> <span className="muted">({s.phase}, for {s.deliverableId})</span></span>)}</td></tr>}
           <tr><th scope="row">Due</th><td>{bet.dueAt ? new Date(bet.dueAt).toLocaleString() : '—'}</td></tr>
