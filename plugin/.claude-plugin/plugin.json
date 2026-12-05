@@ -1,0 +1,6 @@
+{
+  "name": "organizer-messenger",
+  "version": "0.1.0",
+  "description": "Organizer v3 messenger: binds a session to a role, records verified Linear ticket transitions as reports through the local org CLI, and wakes the tree manager.",
+  "license": "UNLICENSED"
+}

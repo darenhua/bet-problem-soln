@@ -16,7 +16,7 @@ Select the smallest relevant target and prerequisite nodes, including siblings a
 For an outcome seed person, communication, flow and CTA; for an output seed one artifact row and optional supported deliverable. Draft task, questions, metrics and uncertainties without treating the plan as tested.
 
 ## Publish
-Use a stable bet ID, submit the proposal through the messenger and read back the manager’s committed plan. Keep the bet exploring while meaningful uncertainties remain.
+Agree a stable bet ID, bind with `/org-attach bet-manager <bet-id>`, submit a `bet_proposal` report with `bin/org submit` and read back the committed plan with `bin/org read`. Keep the bet exploring while meaningful uncertainties remain.
 
 ## Examples
-Read [the worked example](../../../examples/06-shape-bet.md) when this task matches; consult [the contract](../../../SPEC.md#3-domain-model--four-entities-shared-everywhere) for exact fields.
+Read [the worked example](../../../examples/06-shape-bet.md) when this task matches; field shapes are in [types.ts](../../../src/core/types.ts) and commands in [CONTRACTS.md](../../../docs/CONTRACTS.md).

@@ -29,6 +29,49 @@ Do not over-specify how BEH/CAP/evaluation works. The claim may need narrowing i
 
 Target P1/F1, supports D-FLOW. Claim: choosing consequential questions rather than a fixed number improves intent brief quality without adding unnecessary effort. Test two variants on the same small set of representative rants; review which answers changed the brief, count clarification turns and note unresolved meaning. Artifact deliverable: question-strategy prototype and comparison. This is internal evidence until tried with users.
 
+The bet manager writes the proposal with a stable bet ID and one artifact row, then runs `bin/org submit b-quest.json`. `planVersion` and `startSeq` are placeholders the server overwrites on commit.
+
+<!-- schema: Report -->
+```json
+{
+  "kind": "bet_proposal",
+  "reason": "Question strategy is a real uncertainty for D-FLOW; it merits its own internal loop.",
+  "bet": {
+    "id": "B-QUEST", "kind": "output", "rootId": "G1", "targetNodeId": "P1", "scopeNodeIds": ["P1", "F1"],
+    "title": "Compare question strategies",
+    "hypothesis": "Consequential questions improve the brief without unnecessary burden.",
+    "outputGoal": "A reviewable question-strategy prototype and comparison.",
+    "supportsDeliverableId": "D-FLOW",
+    "protocol": {"task": "Compare two question variants on identical fixture rants.", "baseline": "Fixed-question variant",
+      "successCriterion": "Review consequential differences in brief and count turns; no user-value claim.", "questions": [], "metrics": []},
+    "dueAt": null, "phase": "explore", "planVersion": 1, "startSeq": 0, "nextAction": "Build rough comparison.", "review": null
+  },
+  "deliverables": [
+    {"id": "D-QUEST", "betId": "B-QUEST",
+     "spec": {"kind": "artifact", "desiredOutput": "Two comparable question strategy prototypes", "approach": "Test on same fixture rants", "format": "Prototype and review"},
+     "acceptance": ["Comparison preserves input and records changes in output."],
+     "status": "exploring", "tickets": [], "selectedArtifactIds": [], "readyEvidenceIds": []}
+  ]
+}
+```
+
+If the proposal (fixture report `E-12`) is accepted, the tree manager commits the bet and its row atomically and acks the report; the server assigns `planVersion` 1 and `startSeq`.
+
+<!-- schema: ApplyBatch -->
+```json
+{"expectedRevision":12,"requestId":"commit-B-QUEST","commands":[
+  {"type":"bet.put","reason":"Accept proposal E-12.","sourceIds":["E-12"],
+   "value":{"id":"B-QUEST","kind":"output","rootId":"G1","targetNodeId":"P1","scopeNodeIds":["P1","F1"],"title":"Compare question strategies",
+    "hypothesis":"Consequential questions improve the brief without unnecessary burden.","outputGoal":"A reviewable question-strategy prototype and comparison.","supportsDeliverableId":"D-FLOW",
+    "protocol":{"task":"Compare two question variants on identical fixture rants.","baseline":"Fixed-question variant","successCriterion":"Review consequential differences in brief and count turns; no user-value claim.","questions":[],"metrics":[]},
+    "dueAt":null,"phase":"explore","planVersion":1,"startSeq":0,"nextAction":"Build rough comparison.","review":null}},
+  {"type":"deliverable.put","reason":"Accept proposal E-12.","sourceIds":["E-12"],
+   "value":{"id":"D-QUEST","betId":"B-QUEST","spec":{"kind":"artifact","desiredOutput":"Two comparable question strategy prototypes","approach":"Test on same fixture rants","format":"Prototype and review"},
+    "acceptance":["Comparison preserves input and records changes in output."],"status":"exploring","tickets":[],"selectedArtifactIds":[],"readyEvidenceIds":[]}},
+  {"type":"ack","reportId":"E-12","disposition":"applied","summary":"B-QUEST committed with one artifact row supporting D-FLOW."}
+]}
+```
+
 ## Parallel output bet B-STORY
 
 Target P2/F2 (communication supports D-COMM). Claim: a real before/after example makes the distinction from generic writing assistants easier to understand than an explanation of eval internals. Test rough scripts with a peer; ask them to explain back what changes for the writer. Artifact deliverable: demo script and review. Peer comprehension does not establish outcome success.

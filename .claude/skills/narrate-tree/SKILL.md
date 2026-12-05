@@ -10,10 +10,10 @@ Summarize what the root means and how its major branches contribute without hidi
 Use the selected goal, real opportunity and prerequisites to tell the shortest plausible story from technical work to a human result. Mark assumptions and unresolved bottlenecks.
 
 ## Diff
-Compare sequence-bounded node revisions and evidence, not the assistant’s recollection. Tell what we believed, tried, learned, changed and still need to test.
+Compare sequence-bounded `change` entries and evidence from `bin/org read`, not the assistant’s recollection. Tell what we believed, tried, learned, changed and still need to test.
 
 ## Next opportunity
 Offer a small candidate next experiment tied to a real opportunity and relevant node IDs. Do not create or schedule a bet without the user’s choice.
 
 ## Examples
-Read [the worked example](../../../examples/05-narrate-tree.md) when this task matches; consult [the contract](../../../SPEC.md#3-domain-model--four-entities-shared-everywhere) for exact fields.
+Read [the worked example](../../../examples/05-narrate-tree.md) when this task matches; field shapes are in [types.ts](../../../src/core/types.ts) and commands in [CONTRACTS.md](../../../docs/CONTRACTS.md).

@@ -83,3 +83,13 @@ a timestamp it drops it only if the newest `ticket_state` report for that ticket
   large, 500 internal (nothing persisted), 503 UI not built.
 - The workspace is normally the organizer repo itself (`.organizer/` is git-ignored there), so prompts use
   `cd <workspace> && bin/org …`. Fixture workspaces elsewhere pass `--workspace` or `ORG_WORKSPACE`.
+- `ApplyResult` may add `deduped: ID[]` (existing report ids a submit matched) and `labels: { "$name": ID }`;
+  `org submit` prints `deduped: boolean`. The mod wakes the manager only for a new, non-replayed, non-deduped entry.
+- Batch labels: `entry.add` and `run.freeze` accept `as: "$name"`; a later string in the same batch that is exactly
+  `"$name"` becomes the new entry's id. One manager batch can therefore turn a `prototype_review` report into an
+  artifact entry, its artifact_review, the adoption and the node evidence (SPEC §3.2).
+- `plan_patch.deliverables` is an upsert list: rows named there replace or add rows with the same id; rows not
+  named are unchanged. The tree manager turns it into `bet.put` / `deliverable.put`. Reviews never travel in a
+  `plan_patch` (BetPatch has no `review`): a `review` report becomes `Bet.review` through the manager's `bet.put`.
+- Ticket transition timestamps: `before.updatedAt` / `after.updatedAt` are each state's `startedAt` from
+  `stateHistory`, so the dedupe key never changes when the issue is edited later (docs/LINEAR-MCP.md).

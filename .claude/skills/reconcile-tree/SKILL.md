@@ -4,19 +4,19 @@ description: Integrate incoming reports and user corrections into the canonical 
 ---
 
 ## Read
-Read the latest JSON, unacked reports, relevant existing nodes, bets and source material. Work as the sole canonical tree manager.
+Run `bin/org pending` and `bin/org read` for unacked reports, relevant existing nodes, bets and source material. Work as the sole canonical tree manager.
 
 ## Classify
 Separate factual changes, observations, proposed solutions, questions and user decisions. A ticket-state event only establishes workflow state.
 
 ## Reconcile
-Enrich the closest existing nodes before creating new ones; split, merge, move or retire only when this improves the model. Preserve raw reports and unrelated bets, and link adopted artifacts explicitly.
+Enrich the closest existing nodes before creating new ones; split, merge, move or retire only when this improves the model. Preserve raw reports and unrelated bets, adopt artifacts explicitly by same-root entry ID, and reopen a closed bet (phase explore, execute or review) before changing its design or freezing another run.
 
 ## User corrections
-Restate the corrected intent and preserve existing IDs where meanings survive; ask before materially changing the root or past verified scope. Never silently override a human correction with an older report.
+Preserve the correction as a `context` report, restate the corrected intent and keep existing IDs where meanings survive; ask before materially changing the root or past verified scope. Never silently override a human correction with an older report.
 
 ## Commit
-Apply the smallest coherent batch with source IDs, reasons and report acknowledgements; use verify-node for stage changes. On conflict reload and rebase, and leave unresolved material visible.
+Apply the smallest coherent `bin/org apply` batch with `expectedRevision`, source IDs, reasons and one `ack` per processed report; use verify-node for stage changes. On a stale rejection reload, keep the new reports, rebase and retry once, and leave unresolved material visible.
 
 ## Examples
-Read [the worked example](../../../examples/03-reconcile-tree.md) when this task matches; consult [the contract](../../../SPEC.md#3-domain-model--four-entities-shared-everywhere) for exact fields.
+Read [the worked example](../../../examples/03-reconcile-tree.md) when this task matches; field shapes are in [types.ts](../../../src/core/types.ts) and commands in [CONTRACTS.md](../../../docs/CONTRACTS.md).

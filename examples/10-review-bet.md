@@ -23,4 +23,21 @@ Prioritize P1/F1 and P2/F2: can more consequential, fewer questions preserve int
 Ask me about available participants/time and whether to run a standalone output bet or the next human-outcome bet. Shape a scoped plan; don't automatically launch or create tickets.
 ```
 
+The reviewer submits this as a `review` report (`bin/org submit review.json`) only after the observations are persisted; the tree manager checks every cited ID against the actual entries before writing `Bet.review`.
+
+<!-- schema: Report -->
+```json
+{
+  "kind": "review",
+  "basedOnRunIds": ["RUN-1"],
+  "recommendation": {
+    "verdict": "inconclusive",
+    "summary": "An assisted participant completed a revision and rated fidelity 4/5 (E-51, E-56) and said it was closer to their meaning (E-59). Supports intent-preserving revision, not the full comparison hypothesis.",
+    "limitations": "One participant; no baseline fidelity or time (E-53, E-56); four clarification turns plus assistance (E-52, E-54); agreed to another task without doing it (E-55).",
+    "evidenceIds": ["E-51", "E-52", "E-53", "E-54", "E-55", "E-56", "E-59"],
+    "nextBetContext": "Read root G1 and previous outcome bet B-SAT, RUN-1, E-51–E-61. Prioritize P1/F1 and P2/F2: can fewer, more consequential questions preserve intent without assistance? Recruit a real participant, compare comparable tasks, predeclare fidelity and effort measures. Don't assume BEH/CAP details; ask me about participants and time before shaping."
+  }
+}
+```
+
 If there had been strong evidence meeting the scoped human criterion, propose climbing to the next parent problem (for example, independent repeated use) and explain what remains to verify at that level. A successful outcome bet does not prove every ancestor. A rejected bet can close and yield a better hypothesis. A premature review that declares “we won; all nodes verified” or overwrites the prior plan is a failure.

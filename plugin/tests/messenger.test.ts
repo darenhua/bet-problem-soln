@@ -1,0 +1,338 @@
+import { expect, mock, test } from 'claude-code/testing'
+import type { On } from 'claude-code'
+import { DRE6_MCP_TEXT, DRE6_TOOL_TEXT } from './dre6'
+import { isOrgSubmitCommand, parseAttachArgs, parseSubmitOutput, reportKindInCommand, linkedTickets, wakeText } from '../hooks/messenger-core'
+
+const SAVE = 'mcp__claude_ai_Linear__save_issue'
+const GET = 'mcp__claude_ai_Linear__get_issue'
+const PROG = '907fd894-cc6d-4003-a3a3-5c7bd0c6a670'
+const CANC = 'd56d1a31-53ac-4e39-8c2b-635dd5a1f6fa'
+// The real save_issue result of moving DRE-6 to Canceled (build transcript, 2026-12-05), trimmed.
+const SAVE_CANCEL_TEXT = JSON.stringify({
+  id: 'DRE-6', uuid: '99493c7f-2e96-46c5-8505-a6096a91ca15',
+  title: '[organizer test] Linear MCP create/read/update check — safe to ignore',
+  url: 'https://linear.app/daren-dream/issue/DRE-6/organizer-test-linear-mcp-createreadupdate-check-safe-to-ignore',
+  updatedAt: '2026-12-05T11:01:11.177Z', canceledAt: '2026-12-05T11:01:11.133Z', status: 'Canceled', statusType: 'canceled',
+})
+const SAVE_CREATE_TEXT = JSON.stringify({
+  id: 'DRE-7', uuid: 'u-7', title: 'Write the outreach note', url: 'https://linear.app/daren-dream/issue/DRE-7/write-the-outreach-note',
+  createdAt: '2026-12-06T10:00:00.000Z', updatedAt: '2026-12-06T10:00:00.000Z', status: 'Todo', statusType: 'unstarted',
+})
+const BINDING = { sessionId: 'S1', role: 'execution', betId: 'B1', deliverableId: 'D1' }
+const RUN = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } } as const
+const ok = (stdout: unknown) => ({ value: { exitCode: 0, stdout: JSON.stringify(stdout), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
+
+type World = {
+  attached?: boolean
+  role?: string
+  mcp?: 'ok' | 'refuse' | 'error' | 'throw'
+  submit?: unknown
+  manager?: unknown
+  mcpText?: string
+  entries?: unknown[]
+  tool: (e: Record<string, unknown>) => unknown
+}
+
+function world(on: On, w: World) {
+  mock.store(on, w.attached === false ? {} : { 'org-binding:S1': { workspace: '/ws', org: '/repo/bin/org', binding: { ...BINDING, role: w.role ?? 'execution' } } })
+  on('session.id', () => ({ value: 'S1' }))
+  const runs: { argv: readonly string[]; stdin?: string }[] = []
+  on('process.run', (_, e) => {
+    runs.push({ argv: e.argv, stdin: e.init?.stdin })
+    if (e.argv[1] === 'submit') return ok(w.submit ?? { entryId: 'E-1', revision: 4, spooled: false, requestId: 'submit-x' })
+    if (e.argv[1] === 'read') return ok({ entries: w.entries ?? [], deliverables: [{ id: 'D1', betId: 'B1', tickets: [{ id: 'DRE-6', url: 'u', title: 't', nodeIds: [] }] }] })
+    if (e.argv[1] === 'sync') return ok({ replayed: 1, remaining: 0, errors: [] })
+    if (e.argv[1] === 'binding') return ok(w.manager === undefined ? { sessionId: 'TM', role: 'tree-manager' } : w.manager)
+    return ok({})
+  })
+  const mcpCalls: { server: string; tool: string; args: Record<string, unknown> }[] = []
+  on('mcp.call', (_, e) => {
+    mcpCalls.push(e)
+    if (w.mcp === 'refuse') return { deny: 'refused by policy' }
+    if (w.mcp === 'throw') throw new Error('connector down')
+    if (w.mcp === 'error') return { value: { content: [{ type: 'text', text: 'Issue not found' }], isError: true } }
+    return { value: { content: [{ type: 'text', text: w.mcpText ?? DRE6_MCP_TEXT }], isError: false } }
+  })
+  // The engine spells a plugin's { sessionId } address as the session id string before hooks see it.
+  const sends: { to: string; text: string }[] = []
+  on('session.send', (_, e) => {
+    sends.push({ to: e.to, text: e.text })
+    return { isDelivered: true }
+  })
+  let nexts = 0
+  on('tool.call', (_, e) => {
+    nexts += 1
+    return w.tool(e as unknown as Record<string, unknown>) as never
+  })
+  const submits = () => runs.filter(r => r.argv[1] === 'submit')
+  return { runs, submits, mcpCalls, sends, nexts: () => nexts }
+}
+
+test('a state change: next once, authoritative read, ticket_state submit with the contract dedupe key, manager woken', async ($, on) => {
+  const w = world(on, { tool: () => ({ result: {}, text: SAVE_CANCEL_TEXT }) })
+  const ran = await $.tool.call({ tool: SAVE, id: 'DRE-6', state: 'Canceled' })
+  expect(w.nexts()).toBe(1)
+  expect(w.mcpCalls).toHaveLength(1)
+  expect(w.mcpCalls[0]?.server).toBe('claude.ai Linear')
+  expect(w.mcpCalls[0]?.tool).toBe('get_issue')
+  expect(w.mcpCalls[0]?.args).toEqual({ id: 'DRE-6', fields: ['uuid', 'url', 'title', 'status', 'statusType', 'updatedAt', 'stateHistory'] })
+  const [s] = w.submits()
+  expect(w.submits()).toHaveLength(1)
+  expect(s?.argv).toEqual(['/repo/bin/org', 'submit', '-', '--dedupe', `DRE-6:${PROG}:${CANC}:2026-12-05T11:01:11.171Z`, '--workspace', '/ws', '--session', 'S1'])
+  const report = JSON.parse(s?.stdin ?? '{}')
+  expect(report.kind).toBe('ticket_state')
+  expect(report.before).toEqual({ id: 'DRE-6', stateId: PROG, name: 'In Progress', type: 'started', updatedAt: '2026-12-05T11:01:03.148Z' })
+  expect(report.after).toEqual({ id: 'DRE-6', stateId: CANC, name: 'Canceled', type: 'canceled', updatedAt: '2026-12-05T11:01:11.171Z' })
+  expect(w.sends).toEqual([{ to: 'TM', text: 'Organizer report E-1 persisted (bet B1, deliverable D1, kind ticket_state). Read pending reports and reconcile using your skills.' }])
+  // The original result is kept; a one-paragraph work-report request is appended for a meaningful change.
+  expect(ran.text).toBe(SAVE_CANCEL_TEXT)
+  expect(ran.context).toHaveLength(1)
+  expect(ran.context?.[0]).toMatch(/DRE-6 changed \(In Progress → Canceled, canceled\).*"kind":"work"/)
+})
+
+test('the same transition seen again in the session is not submitted twice', async ($, on) => {
+  const w = world(on, { tool: () => ({ result: {}, text: SAVE_CANCEL_TEXT }) })
+  await $.tool.call({ tool: SAVE, id: 'DRE-6', state: 'Canceled' })
+  await $.tool.call({ tool: SAVE, id: 'DRE-6', state: 'Canceled' })
+  expect(w.nexts()).toBe(2)
+  expect(w.submits()).toHaveLength(1)
+})
+
+test('a no-op save (state already current, history entry old) submits nothing', async ($, on) => {
+  const later = JSON.stringify({ ...JSON.parse(SAVE_CANCEL_TEXT), updatedAt: '2026-12-05T15:00:00.000Z' })
+  const w = world(on, { tool: () => ({ result: {}, text: later }) })
+  const ran = await $.tool.call({ tool: SAVE, id: 'DRE-6', state: 'Canceled' })
+  expect(w.nexts()).toBe(1)
+  expect(w.submits()).toHaveLength(0)
+  expect(w.sends).toHaveLength(0)
+  expect(ran.context ?? []).toEqual([])
+})
+
+test('a failed save (isError) emits nothing and returns the error untouched', async ($, on) => {
+  const w = world(on, { tool: () => ({ isError: true, result: 'Invalid state', text: 'Invalid state "Shipped"' }) })
+  const ran = await $.tool.call({ tool: SAVE, id: 'DRE-6', state: 'Shipped' })
+  expect(w.nexts()).toBe(1)
+  expect(ran.isError).toBe(true)
+  expect(ran.text).toBe('Invalid state "Shipped"')
+  expect(w.mcpCalls).toHaveLength(0)
+  expect(w.submits()).toHaveLength(0)
+  expect(w.sends).toHaveLength(0)
+})
+
+test('an unattached session: next once, nothing else', async ($, on) => {
+  const w = world(on, { attached: false, tool: () => ({ result: {}, text: SAVE_CANCEL_TEXT }) })
+  const ran = await $.tool.call({ tool: SAVE, id: 'DRE-6', state: 'Canceled' })
+  expect(w.nexts()).toBe(1)
+  expect(ran.text).toBe(SAVE_CANCEL_TEXT)
+  expect(w.mcpCalls).toHaveLength(0)
+  expect(w.runs).toHaveLength(0)
+})
+
+test('a non-state Linear call is ignored', async ($, on) => {
+  const w = world(on, { tool: () => ({ result: {}, text: '{"issues":[]}' }) })
+  await $.tool.call({ tool: 'mcp__claude_ai_Linear__list_issues', team: 'DRE', state: 'Done' })
+  await $.tool.call({ tool: SAVE, id: 'DRE-6', title: 'Renamed' })
+  expect(w.nexts()).toBe(2)
+  expect(w.mcpCalls).toHaveLength(0)
+  expect(w.submits()).toHaveLength(0)
+})
+
+test('a create submits a context report with the ticket ref', async ($, on) => {
+  const w = world(on, { tool: () => ({ result: {}, text: SAVE_CREATE_TEXT }) })
+  const ran = await $.tool.call({ tool: SAVE, team: 'DRE', title: 'Write the outreach note' })
+  expect(w.nexts()).toBe(1)
+  expect(w.mcpCalls).toHaveLength(0)
+  const [s] = w.submits()
+  expect(s?.argv.slice(0, 3)).toEqual(['/repo/bin/org', 'submit', '-'])
+  expect(s?.argv).not.toContain('--dedupe')
+  expect(JSON.parse(s?.stdin ?? '{}')).toEqual({
+    kind: 'context', text: 'Created Linear ticket DRE-7: Write the outreach note.',
+    refs: [{ label: 'DRE-7', uri: 'https://linear.app/daren-dream/issue/DRE-7/write-the-outreach-note' }],
+  })
+  expect(w.sends[0]?.text).toMatch(/^Organizer report E-1 persisted \(bet B1, deliverable D1, kind context\)/)
+  expect(ran.text).toBe(SAVE_CREATE_TEXT)
+})
+
+for (const mode of ['refuse', 'throw', 'error'] as const) {
+  test(`when $.mcp.call ${mode}s: a fallback note, no guessed state; the session's own get_issue is then recorded`, async ($, on) => {
+    const w = world(on, {
+      mcp: mode,
+      tool: e => ({ result: {}, text: e.tool === GET ? DRE6_TOOL_TEXT : SAVE_CANCEL_TEXT }),
+    })
+    const ran = await $.tool.call({ tool: SAVE, id: 'DRE-6', state: 'Canceled' })
+    expect(w.nexts()).toBe(1)
+    expect(w.submits()).toHaveLength(0)
+    expect(ran.text).toBe(SAVE_CANCEL_TEXT)
+    expect(ran.context).toEqual([expect.stringMatching(/Call the Linear get_issue tool for DRE-6 \(include stateHistory\)/)])
+
+    // The session follows the note: the mod records from that observed result.
+    const read = await $.tool.call({ tool: GET, id: 'DRE-6' })
+    expect(w.nexts()).toBe(2)
+    expect(read.text).toBe(DRE6_TOOL_TEXT)
+    expect(w.submits()).toHaveLength(1)
+    expect(w.submits()[0]?.argv).toContain(`DRE-6:${PROG}:${CANC}:2026-12-05T11:01:11.171Z`)
+    expect((read.context ?? []).join('\n')).toMatch(/"kind":"work"/)
+
+    // Only once: the ticket is no longer awaited.
+    await $.tool.call({ tool: GET, id: 'DRE-6' })
+    expect(w.submits()).toHaveLength(1)
+  })
+}
+
+test('a get_issue nobody asked for records nothing', async ($, on) => {
+  const w = world(on, { tool: () => ({ result: {}, text: DRE6_TOOL_TEXT }) })
+  await $.tool.call({ tool: GET, id: 'DRE-6' })
+  expect(w.submits()).toHaveLength(0)
+})
+
+test('a spooled submit says so and wakes nobody', async ($, on) => {
+  const w = world(on, { submit: { spooled: true, requestId: 'submit-abc' }, tool: () => ({ result: {}, text: SAVE_CANCEL_TEXT }) })
+  const ran = await $.tool.call({ tool: SAVE, id: 'DRE-6', state: 'Canceled' })
+  expect(w.sends).toHaveLength(0)
+  expect(ran.context?.[0]).toMatch(/spooled \(submit-abc\); run \/org-sync/)
+})
+
+test('no tree manager attached: a note, no send', async ($, on) => {
+  const w = world(on, { manager: null, tool: () => ({ result: {}, text: SAVE_CREATE_TEXT }) })
+  const ran = await $.tool.call({ tool: SAVE, team: 'DRE', title: 'x' })
+  expect(w.sends).toHaveLength(0)
+  expect(ran.context).toEqual([expect.stringMatching(/no tree manager is attached/)])
+})
+
+test("an agent's own `org submit` through Bash wakes the manager; the Bash result is kept", async ($, on) => {
+  const out = JSON.stringify({ entryId: 'E-9', revision: 7, spooled: false, requestId: 'submit-y' })
+  const w = world(on, { role: 'reviewer', tool: () => ({ result: { stdout: out }, text: out }) })
+  const command = `/repo/bin/org submit - --session S1 <<'EOF'\n{"kind":"results","runId":"R1","rawNotes":"n","observations":[{"value":{"kind":"other","text":"t"}}]}\nEOF`
+  const ran = await $.tool.call({ tool: 'Bash', command })
+  expect(w.nexts()).toBe(1)
+  expect(ran.text).toBe(out)
+  expect(w.sends).toEqual([{ to: 'TM', text: wakeText('E-9', { sessionId: 'S1', role: 'reviewer', betId: 'B1', deliverableId: 'D1' }, 'results') }])
+})
+
+test('other Bash commands, failed submits and replays wake nobody', async ($, on) => {
+  const replay = JSON.stringify({ entryId: 'E-9', revision: 7, replayed: true, spooled: false, requestId: 'r' })
+  let reply: unknown = { result: {}, text: 'ok' }
+  const w = world(on, { tool: () => reply })
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  reply = { isError: true, result: 'x', text: '{"error":"attach first: /org-attach"}' }
+  await $.tool.call({ tool: 'Bash', command: 'bin/org submit r.json' })
+  reply = { result: {}, text: replay }
+  await $.tool.call({ tool: 'Bash', command: 'pnpm org submit r.json' })
+  expect(w.nexts()).toBe(3)
+  expect(w.sends).toHaveLength(0)
+})
+
+test('/org-attach runs `org attach` and stores the binding', async ($, on) => {
+  const w = world(on, { attached: false, tool: () => ({ result: {}, text: SAVE_CANCEL_TEXT }) })
+  on('session.cwd', () => ({ value: '/home/me/proj' }))
+  on('command.register', (_, e) => ({ value: { command: (e as { name: string }).name } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/home/me/proj', surface: 'terminal', isInteractive: true })
+  const r = await $.command.run({ ...RUN, command: 'org-attach', args: 'execution B1 D1 --org /repo/bin/org' })
+  expect(r.text).toMatch(/attached as execution \(bet B1, deliverable D1\), workspace \/home\/me\/proj/)
+  expect(w.runs[0]?.argv).toEqual(['/repo/bin/org', 'attach', 'execution', 'B1', 'D1', '--workspace', '/home/me/proj', '--session', 'S1'])
+  // Now attached: a transition is recorded.
+  await $.tool.call({ tool: SAVE, id: 'DRE-6', state: 'Canceled' })
+  expect(w.submits()).toHaveLength(1)
+})
+
+function commands(on: On) {
+  on('command.register', (_, e) => ({ value: { command: (e as { name: string }).name } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+}
+
+test('/org-sync replays the spool, reads linked tickets itself and records a changed state', async ($, on) => {
+  const w = world(on, { tool: () => ({ result: {} }) })
+  commands(on)
+  await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
+  const r = await $.command.run({ ...RUN, command: 'org-sync', args: '' })
+  expect(w.runs.map(x => x.argv[1])).toEqual(['sync', 'binding', 'read', 'submit', 'binding'])
+  expect(w.mcpCalls.map(c => c.args.id)).toEqual(['DRE-6'])
+  expect(w.submits()[0]?.argv).toContain(`DRE-6:${PROG}:${CANC}:2026-12-05T11:01:11.171Z`)
+  expect(r.text).toMatch(/spool: 1 replayed, 0 remaining; 1 linked ticket\(s\) checked/)
+  expect(w.nexts()).toBe(0)
+  // The replayed spool wakes the manager; a synced (not just-made) change asks for no work report.
+  expect(w.sends.map(x => x.text)).toEqual([
+    'Organizer: 1 spooled report(s) persisted (bet B1, deliverable D1). Read pending reports and reconcile using your skills.',
+    'Organizer report E-1 persisted (bet B1, deliverable D1, kind ticket_state). Read pending reports and reconcile using your skills.',
+  ])
+  expect((r.context ?? []).join('\n')).not.toMatch(/work report/)
+})
+
+test('/org-sync skips a transition the workspace already holds', async ($, on) => {
+  const w = world(on, { entries: [{ data: { kind: 'report', dedupeKey: `DRE-6:${PROG}:${CANC}:2026-12-05T11:01:11.171Z` } }], tool: () => ({ result: {} }) })
+  commands(on)
+  await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
+  await $.command.run({ ...RUN, command: 'org-sync', args: '' })
+  expect(w.mcpCalls).toHaveLength(1)
+  expect(w.submits()).toHaveLength(0)
+})
+
+test('a history entry that repeats the same state is not a transition', async ($, on) => {
+  const same = JSON.stringify({
+    id: 'DRE-6', status: 'In Progress', statusType: 'started', updatedAt: '2026-12-05T11:01:03.177Z',
+    stateHistory: [
+      { state: { id: PROG, name: 'In Progress', type: 'started' }, startedAt: '2026-12-05T11:00:00.000Z', endedAt: '2026-12-05T11:01:03.148Z' },
+      { state: { id: PROG, name: 'In Progress', type: 'started' }, startedAt: '2026-12-05T11:01:03.148Z', endedAt: null },
+    ],
+  })
+  const save = JSON.stringify({ id: 'DRE-6', url: 'u', updatedAt: '2026-12-05T11:01:03.177Z', status: 'In Progress', statusType: 'started' })
+  const w = world(on, { mcpText: same, tool: () => ({ result: {}, text: save }) })
+  await $.tool.call({ tool: SAVE, id: 'DRE-6', state: 'In Progress' })
+  expect(w.nexts()).toBe(1)
+  expect(w.submits()).toHaveLength(0)
+})
+
+test('/org-sync without $.mcp.call asks the session to read the tickets', async ($, on) => {
+  const w = world(on, { mcp: 'refuse', tool: () => ({ result: {}, text: DRE6_TOOL_TEXT }) })
+  commands(on)
+  await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
+  const r = await $.command.run({ ...RUN, command: 'org-sync', args: '' })
+  expect(r.text).toMatch(/1 unreadable/)
+  expect(w.submits()).toHaveLength(0)
+  expect(r.context).toEqual([expect.stringMatching(/Call the Linear get_issue tool for each/)])
+  await $.tool.call({ tool: GET, id: 'DRE-6' })
+  expect(w.submits()).toHaveLength(1)
+})
+
+test('/org-sync for the tree manager asks it to reconcile pending reports', async ($, on) => {
+  const w = world(on, { role: 'tree-manager', tool: () => ({ result: {} }) })
+  commands(on)
+  await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
+  const r = await $.command.run({ ...RUN, command: 'org-sync', args: '' })
+  expect(w.runs.map(x => x.argv[1])).toEqual(['sync'])
+  expect(r.context?.[0]).toMatch(/read the pending reports/)
+})
+
+test('/org-report asks for a factual report through the command context', async ($, on) => {
+  world(on, { tool: () => ({ result: {} }) })
+  commands(on)
+  await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
+  const r = await $.command.run({ ...RUN, command: 'org-report', args: '' })
+  expect(r.text).toBe('Organizer: asked this session for a report.')
+  expect(r.context?.[0]).toMatch(/"kind":"work".*\/repo\/bin\/org submit - --workspace \/ws --session S1/)
+})
+
+test('pure helpers', () => {
+  expect(parseAttachArgs('bet-manager B1 --workspace "/a b"')).toEqual({ ok: true, role: 'bet-manager', betId: 'B1', deliverableId: undefined, workspace: '/a b', org: undefined, force: false })
+  expect(parseAttachArgs('boss').ok).toBe(false)
+  expect(parseAttachArgs('').ok).toBe(false)
+  expect(isOrgSubmitCommand('/repo/bin/org submit - --session S1')).toBe(true)
+  expect(isOrgSubmitCommand('pnpm org submit r.json')).toBe(true)
+  expect(isOrgSubmitCommand('pnpm org read')).toBe(false)
+  expect(isOrgSubmitCommand('git commit -m "organize submit"')).toBe(false)
+  expect(parseSubmitOutput('warn: x\n{"entryId":"E-2","revision":1,"spooled":false,"requestId":"r"}')).toEqual({ entryId: 'E-2', revision: 1, replayed: undefined, spooled: false, requestId: 'r' })
+  expect(parseSubmitOutput('{"error":"x"}')).toBeNull()
+  // The real CLI pretty-prints its JSON.
+  expect(parseSubmitOutput('$ bin/org submit r.json\n{\n  "entryId": "E-3",\n  "revision": 2,\n  "replayed": false,\n  "spooled": false,\n  "requestId": "submit-1"\n}\n')?.entryId).toBe('E-3')
+  expect(parseSubmitOutput('{\n  "spooled": true,\n  "requestId": "submit-4b2de1655c547f29",\n  "reason": "no server.json (server not running)"\n}')).toEqual({ spooled: true, entryId: undefined, revision: undefined, replayed: undefined, requestId: 'submit-4b2de1655c547f29' })
+  expect(reportKindInCommand('org submit r.json')).toBe('unknown')
+  expect(reportKindInCommand(`org submit - <<'EOF'\n{"kind":"work","ticketIds":[]}\nEOF`)).toBe('work')
+  const state = { deliverables: [
+    { id: 'D1', betId: 'B1', tickets: [{ id: 'DRE-6' }, { id: 'DRE-7' }] },
+    { id: 'D2', betId: 'B1', tickets: [{ id: 'DRE-8' }] },
+    { id: 'D3', betId: 'B2', tickets: [{ id: 'DRE-9' }] },
+  ] }
+  expect(linkedTickets(state, { sessionId: 's', role: 'execution', betId: 'B1', deliverableId: 'D1' })).toEqual(['DRE-6', 'DRE-7'])
+  expect(linkedTickets(state, { sessionId: 's', role: 'bet-manager', betId: 'B1' })).toEqual(['DRE-6', 'DRE-7', 'DRE-8'])
+})

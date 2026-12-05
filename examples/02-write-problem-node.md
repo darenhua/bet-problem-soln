@@ -12,6 +12,7 @@ Use the following as style and granularity examples. Real nodes use the full sch
 
 ## Full representative node
 
+<!-- schema: ProblemNode -->
 ```json
 {
   "id":"P1","parentId":"G1","kind":"subproblem",

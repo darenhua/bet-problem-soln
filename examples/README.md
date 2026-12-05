@@ -14,3 +14,5 @@ All examples describe a fictional writing-agent hackathon campaign. They illustr
 10. [Review and prepare next-bet context](10-review-bet.md)
 
 Use the [initial fixture JSON](seed-state.json) only in an isolated test workspace. It contains a minimal framed tree plus concurrent bets; it intentionally has no real participant evidence or completed ticket. Role subagents should be able to produce equivalent *semantics* from the raw rant, not mechanically memorize example IDs or phrasing.
+
+Every JSON block is a contract object from `src/core/types.ts`, labeled on the line before it with `<!-- schema: Report | ApplyBatch | ProblemNode … -->`; `test/examples.test.ts` parses each one, and replays blocks that also carry `as: <role>[:bet[:deliverable]]` through the reducer on `seed-state.json`. An `ApplyBatch` is the file `bin/org apply` takes: an ApplyRequest without `actor`.

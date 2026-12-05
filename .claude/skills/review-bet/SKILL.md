@@ -4,16 +4,16 @@ description: Evaluate an outcome or output bet, recommend tree advancement and p
 ---
 
 ## Evaluate
-Judge the original hypothesis against frozen criteria and actual evidence; report supported, rejected or inconclusive with limitations. Distinguish a successful artifact check from a human outcome and a stated intention from behavior.
+Judge the original hypothesis against frozen criteria and actual evidence; report supported, rejected or inconclusive with limitations, and cite persisted observations, runs or results for any supported or rejected verdict. Distinguish a successful artifact check from a human outcome and a stated intention from behavior.
 
 ## Update
 Recommend targeted node context and stage changes with exact evidence IDs; record new or contradicted assumptions. Preserve other bets and do not mark a parent verified merely because its child advanced.
 
 ## Advance
-Identify what uncertainty matters now and whether to iterate the same bet, narrow it or climb to a larger node. Only advance when evidence justifies it; failed experiments still contribute.
+Identify what uncertainty matters now and whether to iterate the same bet (reopened, if closed), narrow it or climb to a larger node. Only advance when evidence justifies it; failed experiments still contribute.
 
 ## Handoff
-Write a concise next-bet context with IDs, prior findings, remaining question, proposed scope and known opportunities. Submit a recommendation to the manager; do not automatically launch a new session or create a bet.
+Write a concise `nextBetContext` with IDs, prior findings, remaining question, proposed scope and known opportunities. Submit it in a `review` report citing persisted evidence IDs; do not launch a new session or create a bet.
 
 ## Examples
-Read [the worked example](../../../examples/10-review-bet.md) when this task matches; consult [the contract](../../../SPEC.md#3-domain-model--four-entities-shared-everywhere) for exact fields.
+Read [the worked example](../../../examples/10-review-bet.md) when this task matches; field shapes are in [types.ts](../../../src/core/types.ts) and commands in [CONTRACTS.md](../../../docs/CONTRACTS.md).

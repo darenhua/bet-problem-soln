@@ -12,7 +12,8 @@
     "build": "vite build",
     "dev:ui": "vite",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:plugin": "sh scripts/test-plugin.sh"
   },
   "dependencies": {
     "react": "^18.3.1",

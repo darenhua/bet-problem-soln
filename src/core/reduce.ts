@@ -469,8 +469,22 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
     for (const s of sourceIds) if (!t.sourceIds.includes(s)) t.sourceIds.push(s);
   };
   const newBets = new Set<ID>();
+  const deduped: ID[] = [];
+  const labels: Record<string, ID> = {};
+  const resolveLabels = <T>(v: T): T => {
+    if (typeof v === 'string') return (Object.hasOwn(labels, v) ? labels[v] : v) as T;
+    if (Array.isArray(v)) return v.map(resolveLabels) as T;
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'as' ? x : resolveLabels(x)])) as T;
+    return v;
+  };
+  const label = (as: string | undefined, id: ID) => {
+    if (!as) return;
+    if (Object.hasOwn(labels, as)) invalid(`batch label ${as} is used twice`);
+    labels[as] = id;
+  };
 
-  for (const cmd of req.commands) {
+  for (const raw of req.commands) {
+    const cmd = resolveLabels(raw);
     const ix = index(next);
     switch (cmd.type) {
       case 'submit': {
@@ -478,6 +492,7 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
         const dup = findDuplicate(next, cmd.payload, cmd.dedupeKey);
         if (dup) {
           entryIds.push(dup);
+          deduped.push(dup);
           break;
         }
         addEntry(cmd.scope, { kind: 'report', from: actor, payload: cmd.payload, ...(cmd.dedupeKey ? { dedupeKey: cmd.dedupeKey } : {}) });
@@ -541,7 +556,7 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
           if (!isEntryKind(run, 'run')) throw new OrgError('not_found', `run ${d.runId} is not a run entry`);
           if (cmd.scope.betId && cmd.scope.betId !== run.data.snapshot.betId) invalid(`observation scoped to bet ${cmd.scope.betId}, but run ${d.runId} belongs to ${run.data.snapshot.betId}`);
         }
-        addEntry(cmd.scope, clone(d));
+        label(cmd.as, addEntry(cmd.scope, clone(d)));
         break;
       }
       case 'run.freeze': {
@@ -552,10 +567,11 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
         if (bet.planVersion !== cmd.expectedPlanVersion)
           throw new OrgError('stale', `bet ${cmd.betId} is at planVersion ${bet.planVersion}, not ${cmd.expectedPlanVersion}: do not reconstruct a run from a newer plan`);
         const snapshot = snapshotRun(next, cmd.betId, cmd.artifactOverrides);
-        addEntry(
+        const runId = addEntry(
           { rootId: bet.rootId, betId: bet.id },
           { kind: 'run', mode: cmd.mode, participant: cmd.participant, context: cmd.context, occurredAt: cmd.occurredAt ?? meta.at, snapshot, ...(cmd.retrospective ? { retrospective: true } : {}) },
         );
+        label(cmd.as, runId);
         break;
       }
       case 'ack': {
@@ -599,9 +615,10 @@ export function reduce(state: State, request: ApplyRequest, meta: ApplyMeta): { 
 
   const errors = validate(next);
   if (errors.length) invalid(`batch rejected: ${errors.length} invariant violation(s)`, errors);
-  if (!appended) return { state, result: { revision: state.revision, entryIds } };
+  const extra = { ...(deduped.length ? { deduped } : {}), ...(Object.keys(labels).length ? { labels } : {}) };
+  if (!appended) return { state, result: { revision: state.revision, entryIds, ...extra } };
   next.revision = state.revision + 1;
-  return { state: next, result: { revision: next.revision, entryIds } };
+  return { state: next, result: { revision: next.revision, entryIds, ...extra } };
 }
 
 export function applyRequest(doc: WorkspaceDoc, request: ApplyRequest, meta: ApplyMeta): { doc: WorkspaceDoc; result: ApplyResult; replayed: boolean } {

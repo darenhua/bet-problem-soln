@@ -154,6 +154,7 @@ async function cmdSubmit(ws: string, a: Args, io: Io) {
     const spool = spoolList(ws).length ? await cmdSync(ws) : null;
     return {
       entryId: out.body.entryIds[0], revision: out.body.revision, replayed: out.body.replayed, spooled: false, requestId,
+      deduped: (out.body.deduped ?? []).includes(out.body.entryIds[0]),
       ...(spool ? { spoolReplayed: spool.replayed, spoolRemaining: spool.remaining } : {}),
     };
   }

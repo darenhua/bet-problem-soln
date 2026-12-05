@@ -22,7 +22,7 @@ Describe an internal capability required by a flow or other system, including it
 Describe one bounded technical responsibility and its expected behavior; do not enumerate implementation files as problems. Verify its contract with focused checks.
 
 ## Evidence
-Preserve stable IDs, keep context concise, and cite existing evidence entries only. Leave undefined domain terms and unsupported claims unresolved.
+Preserve stable IDs (a root never moves and a non-root never becomes a root), keep context concise, and cite only existing evidence entries from the same root. Leave undefined domain terms and unsupported claims unresolved.
 
 ## Examples
-Read [the worked example](../../../examples/02-write-problem-node.md) when this task matches; consult [the contract](../../../SPEC.md#3-domain-model--four-entities-shared-everywhere) for exact fields.
+Read [the worked example](../../../examples/02-write-problem-node.md) when this task matches; field shapes are in [types.ts](../../../src/core/types.ts) and commands in [CONTRACTS.md](../../../docs/CONTRACTS.md).

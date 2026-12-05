@@ -418,3 +418,39 @@ describe('digest format', () => {
     for (let i = 0; i < 500; i++) expect(digest({ i, s: 'x'.repeat(i % 37) })).toMatch(/^[0-9a-f]{16}$/);
   });
 });
+
+describe('batch labels and dedupe reporting', () => {
+  it('one manager batch materializes a prototype_review as artifact + review and cites it via $labels', () => {
+    const s1 = run(SEED, BM, [submit({ kind: 'prototype_review', label: 'brief v1', approach: 'a', refs: [{ label: 'p', uri: 'fixtures/p.md' }], observations: 'o', decision: 'accept', nextChange: 'none' }, { betId: 'B-SAT' })]).state;
+    const pr = s1.entries.at(-1)!.id;
+    const flow = s1.deliverables.find(d => d.id === 'D-FLOW')!;
+    const f1 = s1.nodes.find(n => n.id === 'F1')!;
+    const out = run(s1, TM, [
+      { type: 'entry.add', scope: { betId: 'B-SAT' }, data: { kind: 'artifact', label: 'brief v1', approach: 'a', refs: [{ label: 'p', uri: 'fixtures/p.md' }] }, as: '$art' },
+      { type: 'entry.add', scope: { betId: 'B-SAT' }, data: { kind: 'artifact_review', artifactId: '$art', observations: 'o', decision: 'accept', nextChange: 'none' } },
+      { type: 'deliverable.put', value: { ...flow, selectedArtifactIds: ['$art'] }, reason: 'adopt', sourceIds: [pr, '$art'] },
+      { type: 'node.put', value: { ...f1, stage: 'prototyped', evidenceIds: ['$art'] }, reason: 'prototype exists', sourceIds: [pr] },
+      { type: 'ack', reportId: pr, disposition: 'applied', summary: 'materialized' },
+    ]);
+    const art = out.result.labels!.$art;
+    expect(out.state.entries.find(e => e.id === art)!.data.kind).toBe('artifact');
+    expect(out.state.deliverables.find(d => d.id === 'D-FLOW')!.selectedArtifactIds).toEqual([art]);
+    expect(out.state.nodes.find(n => n.id === 'F1')!.evidenceIds).toEqual([art]);
+    const review = out.state.entries.find(e => e.data.kind === 'artifact_review')!;
+    expect(review.data.kind === 'artifact_review' && review.data.artifactId).toBe(art);
+  });
+
+  it('a duplicate label or an unresolved label is rejected', () => {
+    const add = (as: string) => ({ type: 'entry.add' as const, scope: { betId: 'B-SAT' }, data: { kind: 'artifact' as const, label: 'x', approach: 'a', refs: [] }, as });
+    expectOrg(() => run(SEED, TM, [add('$a'), add('$a')]), 'invalid');
+    expectOrg(() => run(SEED, TM, [{ type: 'entry.add', scope: { betId: 'B-SAT' }, data: { kind: 'artifact_review', artifactId: '$never', observations: 'o', decision: 'accept', nextChange: 'n' } }]), 'not_found');
+  });
+
+  it('reports which submit ids were deduplicated', () => {
+    const ts: Report = { kind: 'ticket_state', before: null, after: { id: 'DRE-6', stateId: 's1', name: 'Todo', type: 'unstarted', updatedAt: 't1' } };
+    const s1 = run(SEED, EXEC, [submit(ts, { betId: 'B-SAT', deliverableId: 'D-FLOW' }, 'DRE-6:none:s1:t1')]);
+    const again = run(s1.state, EXEC, [submit(ts, { betId: 'B-SAT', deliverableId: 'D-FLOW' }, 'DRE-6:none:s1:t1')]);
+    expect(again.result.deduped).toEqual(s1.result.entryIds);
+    expect(s1.result.deduped).toBeUndefined();
+  });
+});

@@ -243,16 +243,22 @@ export const State = z.object({
 export type State = z.infer<typeof State>;
 
 // ---- Commands (§4.1) ----
+/**
+ * `as: "$name"` on entry.add / run.freeze names the entry it creates; any later string in the same batch that is
+ * exactly "$name" (an artifactId, evidenceIds item, sourceIds item, runId, selectedArtifactIds item…) is replaced by
+ * the server-assigned id. Lets one manager batch materialize an artifact and cite it (SPEC §3.2).
+ */
+export const BatchLabel = z.string().regex(/^\$[A-Za-z0-9_-]{1,40}$/, 'a batch label looks like $name');
 const reasonSources = { reason: z.string().min(1), sourceIds: z.array(ID) };
 export const Command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('submit'), scope: Scope, payload: Report, dedupeKey: z.string().optional() }).strict(),
   z.object({ type: z.literal('node.put'), value: ProblemNode, ...reasonSources }).strict(),
   z.object({ type: z.literal('bet.put'), value: Bet, ...reasonSources }).strict(),
   z.object({ type: z.literal('deliverable.put'), value: Deliverable, ...reasonSources }).strict(),
-  z.object({ type: z.literal('entry.add'), scope: Scope, data: z.discriminatedUnion('kind', [ArtifactEntryData, ArtifactReviewEntryData, ObservationEntryData]) }).strict(),
+  z.object({ type: z.literal('entry.add'), scope: Scope, data: z.discriminatedUnion('kind', [ArtifactEntryData, ArtifactReviewEntryData, ObservationEntryData]), as: BatchLabel.optional() }).strict(),
   z.object({
     type: z.literal('run.freeze'), betId: ID, expectedPlanVersion: z.number().int(), mode: z.enum(['external', 'internal']), participant: z.string(), context: z.string(),
-    occurredAt: ISO.optional(), artifactOverrides: ArtifactOverrides.optional(), retrospective: z.boolean().optional(),
+    occurredAt: ISO.optional(), artifactOverrides: ArtifactOverrides.optional(), retrospective: z.boolean().optional(), as: BatchLabel.optional(),
   }).strict(),
   z.object({ type: z.literal('ack'), reportId: ID, disposition: AckDisposition, summary: z.string().min(1) }).strict(),
 ]);
@@ -267,7 +273,9 @@ export const ApplyRequest = z.object({
 }).strict();
 export type ApplyRequest = z.infer<typeof ApplyRequest>;
 
-export type ApplyResult = { revision: number; entryIds: ID[] };
+/** entryIds: one id per created entry, plus the existing id for each deduplicated submit; deduped lists the latter;
+ * labels maps each `as` label to the id it received. */
+export type ApplyResult = { revision: number; entryIds: ID[]; deduped?: ID[]; labels?: Record<string, ID> };
 
 /** Operational idempotency receipt (§4.1): not a domain entity. */
 export const Receipt = z.object({ digest: z.string(), revision: z.number().int(), entryIds: z.array(ID) }).strict();

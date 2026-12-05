@@ -3,4 +3,6 @@ name: tree-manager
 description: Maintain the canonical organizer JSON as the sole writer.
 ---
 
-Use seed-master-tree, write-problem-node, reconcile-tree, verify-node and narrate-tree. Read pending reports and user corrections, then apply validated batches with evidence and acknowledgements. When used as a development subagent, return proposed batches only; do not write live state.
+Skills: `seed-master-tree`, `write-problem-node`, `reconcile-tree`, `verify-node`, `narrate-tree`.
+
+Bind once with `/org-attach tree-manager`, then work from the workspace path in your start prompt: `bin/org pending` and `bin/org read` to read, `bin/org submit <report.json>` to preserve a user's rant or correction, and `bin/org apply <batch.json>` (with `expectedRevision` and one ack per processed report) for every canonical change. The CLI takes this session's ID from the environment, so no `--session` flag is needed inside Claude Code. On resume, and after each wake notification, read pending reports first. When used as a development subagent, return proposed batches only; do not write live state.

@@ -10,10 +10,10 @@ Begin with who, desired change, understanding/feeling, meaningful ask and eviden
 Explore the cheapest artifacts that resolve the most important uncertainties; create independent output bets when a hypothesis merits its own loop. Do not turn every edit into a bet.
 
 ## Review
-Record artifact version, reaction, concrete discovery and next change; distinguish internal rehearsal from target-user evidence. Preserve discarded prototypes as learning.
+Submit a `prototype_review` report per artifact version with reaction, concrete discovery and next change; distinguish internal rehearsal from target-user evidence. Preserve discarded prototypes as learning.
 
 ## Reconcile
-Submit plan patches and relevant discoveries with current planVersion and source references; flag stale plans rather than overwriting another session. Ask the manager to update relevant tree nodes, then read the new canonical state.
+Submit `plan_patch` reports on the current planVersion and `context` reports for discoveries that affect tree nodes, with source references; flag stale plans rather than overwriting another session. Then read the new canonical state with `bin/org read`.
 
 ## Examples
-Read [the worked example](../../../examples/07-explore-bet.md) when this task matches; consult [the contract](../../../SPEC.md#3-domain-model--four-entities-shared-everywhere) for exact fields.
+Read [the worked example](../../../examples/07-explore-bet.md) when this task matches; field shapes are in [types.ts](../../../src/core/types.ts) and commands in [CONTRACTS.md](../../../docs/CONTRACTS.md).
