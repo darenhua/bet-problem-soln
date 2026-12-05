@@ -1,10 +1,10 @@
 // One page (SPEC §7): App + Tree + BetList + BetView. Read-only: the only backend call is GET /state.
 // All derivation lives in core/select.ts; this file only renders and copies prompts.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ArtifactRef, State } from '../core/types';
+import type { ArtifactRef, Bet, Deliverable, State } from '../core/types';
 import {
-  diffValueText, entrySnippet, observationText, renderStartPrompt, selectBetDiff, selectBets, selectBetView, selectFollowups, selectPending, selectTree,
-  type BetFilter, type BetView as BetViewModel, type PromptInput, type TreeRow,
+  diffValueText, entrySnippet, observationText, renderStartPrompt, selectBetDiff, selectBets, selectBetView, selectFollowups, selectPending, selectProposedBets, selectTree,
+  type BetFilter, type BetView as BetViewModel, type PromptInput, type ProposedBet, type TreeRow,
 } from '../core/select';
 
 /** `instance` identifies the server process; older servers omit it (docs/CONTRACTS.md GET /state). */
@@ -274,10 +274,11 @@ function Tree({ state, selectedNodeId, selectNode, selectBet, prompt }: {
 
 // ---------------------------------------------------------------- BetList
 
-function BetList({ state, filter, setFilter, selectedBetId, selectBet, prompt, selectedNodeId }: {
+export function BetList({ state, filter, setFilter, selectedBetId, selectBet, prompt, selectedNodeId }: {
   state: State; filter: BetFilter; setFilter: (f: BetFilter) => void; selectedBetId: string | null; selectBet: (id: string) => void; prompt: PromptFn; selectedNodeId: string | null;
 }) {
   const bets = selectBets(state, filter);
+  const proposed = filter === 'closed' ? [] : selectProposedBets(state);
   const filters: BetFilter[] = ['active', 'closed', 'all'];
   return (
     <section className="pane bets" aria-labelledby="bets-h">
@@ -293,8 +294,24 @@ function BetList({ state, filter, setFilter, selectedBetId, selectBet, prompt, s
           {state.bets.some((b) => b.review?.nextBetContext) && <CopyPrompt label="Copy latest next-bet prompt" text={prompt({ role: 'bet-manager', purpose: 'next-bet' })} />}
         </div>
       )}
+      {proposed.length > 0 && (
+        <div className="proposed">
+          <h3>Proposed <span className="muted small">— waiting for the tree manager to commit</span></h3>
+          <ul className="plain">
+            {proposed.map((p) => (
+              <li key={p.bet.id} className={p.bet.id === selectedBetId ? 'selected' : ''}>
+                <button type="button" className="link strong" aria-pressed={p.bet.id === selectedBetId} onClick={() => selectBet(p.bet.id)}>{p.bet.title}</button>{' '}
+                <Badge tone={p.bet.kind}>{p.bet.kind}</Badge> <Badge tone="proposed">proposed</Badge>{' '}
+                <span className="muted small">{p.bet.id} · {p.targetTitle ?? p.bet.targetNodeId} · report {p.reportId}{p.supersedes.length > 0 && ` (revises ${p.supersedes.join(', ')})`}</span>
+                <div className="small">{p.bet.hypothesis || <span className="muted">no hypothesis yet</span>}</div>
+                <div className="muted small">{p.deliverables.map((d) => d.title || d.spec.kind).join(' · ') || 'no deliverables'}</div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {state.bets.length === 0 ? (
-        <p className="muted">No bets yet.</p>
+        proposed.length === 0 && <p className="muted">No bets yet.</p>
       ) : bets.length === 0 ? (
         <p className="muted">No {filter} bets.</p>
       ) : (
@@ -321,11 +338,55 @@ function BetList({ state, filter, setFilter, selectedBetId, selectBet, prompt, s
   );
 }
 
+// ---------------------------------------------------------------- bet header (one-liners)
+
+/** The bet's one-liners: hypothesis, claim, target/scope and one line per deliverable (title, else its kind). */
+export function BetHeaderRows({ bet, claim, deliverables, target, scope }: { bet: Bet; claim: string; deliverables: Deliverable[]; target: string; scope: string[] }) {
+  return (<>
+    <tr><th scope="row">Hypothesis</th><td>{bet.hypothesis || <span className="muted">none yet</span>}</td></tr>
+    <tr><th scope="row">{bet.kind === 'outcome' ? 'Anticipated outcome' : 'Output goal'}</th><td>{claim || <span className="muted">none yet</span>}</td></tr>
+    <tr><th scope="row">Deliverables</th><td>{deliverables.length ? (
+      <ul className="plain one-liners">{deliverables.map((d) => (
+        <li key={d.id}>{d.title || <span className="muted">{d.spec.kind} (no one-liner yet)</span>} <span className="muted small">{d.spec.kind} · {d.id}</span> <Badge tone={`status-${d.status}`}>{d.status}</Badge></li>
+      ))}</ul>
+    ) : <span className="muted">none</span>}</td></tr>
+    <tr><th scope="row">Target / scope</th><td><strong>{target}</strong>{scope.length > 0 && <span className="muted"> — {scope.join(', ')}</span>}</td></tr>
+  </>);
+}
+
+/** A bet proposed but not yet committed: its one-liners and the prompts that move it on. */
+export function ProposedBetView({ state, p, prompt }: { state: State; p: ProposedBet; prompt: PromptFn }) {
+  const { bet } = p;
+  const title = (id: string) => state.nodes.find((n) => n.id === id)?.title ?? id;
+  return (
+    <section className="pane betview" aria-labelledby="bet-h">
+      <div className="pane-head">
+        <h2 id="bet-h">{bet.title} <small className="muted">{bet.id}</small></h2>
+        <span><Badge tone={bet.kind}>{bet.kind}</Badge> <Badge tone="proposed">proposed</Badge></span>
+      </div>
+      <p className="warn small">Proposed in report {p.reportId}{p.supersedes.length > 0 && ` (revises ${p.supersedes.join(', ')})`}; the tree manager has not committed it yet.</p>
+      <div className="actions">
+        <CopyPrompt label="Copy exploration prompt" text={prompt({ role: 'bet-manager', purpose: 'explore', betId: bet.id })} />
+        <CopyPrompt label="Copy manager reconcile prompt" text={prompt({ role: 'tree-manager', purpose: 'reconcile', betId: bet.id })} />
+      </div>
+      <table className="kv">
+        <tbody>
+          <BetHeaderRows bet={bet} claim={bet.kind === 'outcome' ? bet.outcome : bet.outputGoal} deliverables={p.deliverables} target={p.targetTitle ?? bet.targetNodeId} scope={bet.scopeNodeIds.filter((id) => id !== bet.targetNodeId).map(title)} />
+          <tr><th scope="row">Why</th><td>{p.reason}</td></tr>
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------- BetView
 
 function BetView({ state, betId, prompt, selectBet }: { state: State; betId: string; prompt: PromptFn; selectBet: (id: string) => void }) {
   const v: BetViewModel | null = selectBetView(state, betId);
-  if (!v) return <section className="pane"><p className="muted">Bet {betId} is not in the current state.</p></section>;
+  if (!v) {
+    const p = selectProposedBets(state).find((x) => x.bet.id === betId);
+    return p ? <ProposedBetView state={state} p={p} prompt={prompt} /> : <section className="pane"><p className="muted">Bet {betId} is not in the current state.</p></section>;
+  }
   const { bet } = v;
   const phase = bet.phase;
   const execRow = (d: BetViewModel['deliverables'][number]) => phase === 'execute' || (phase === 'explore' && d.deliverable.status !== 'exploring');
@@ -347,9 +408,7 @@ function BetView({ state, betId, prompt, selectBet }: { state: State; betId: str
 
       <table className="kv">
         <tbody>
-          <tr><th scope="row">{bet.kind === 'outcome' ? 'Anticipated outcome' : 'Output goal'}</th><td>{v.claim}</td></tr>
-          <tr><th scope="row">Hypothesis</th><td>{bet.hypothesis}</td></tr>
-          <tr><th scope="row">Target / scope</th><td><strong>{v.target.title ?? v.target.id}</strong>{v.scope.length > 0 && <span className="muted"> — {v.scope.map((s) => s.title ?? s.id).join(', ')}</span>}</td></tr>
+          <BetHeaderRows bet={bet} claim={v.claim} deliverables={v.deliverables.map((d) => d.deliverable)} target={v.target.title ?? v.target.id} scope={v.scope.map((s) => s.title ?? s.id)} />
           {v.parentBet && <tr><th scope="row">Supports</th><td>{v.parentBet.deliverableId} of <button type="button" className="link" onClick={() => selectBet(v.parentBet!.id)}>{v.parentBet.title}</button></td></tr>}
           {v.supportBets.length > 0 && <tr><th scope="row">Supported by</th><td>{v.supportBets.map((s, i) => <span key={s.id}>{i > 0 && ', '}<button type="button" className="link" onClick={() => selectBet(s.id)}>{s.title}</button> <span className="muted">({s.phase}, for {s.deliverableId})</span></span>)}</td></tr>}
           <tr><th scope="row">Due</th><td>{bet.dueAt ? new Date(bet.dueAt).toLocaleString() : '—'}</td></tr>

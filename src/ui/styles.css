@@ -159,3 +159,10 @@ table.diff-fields { width: auto; margin: 2px 0; }
   .detail dl { grid-template-columns: 1fr; }
   .detail dt { padding-top: 6px; }
 }
+
+/* Flow 2: bets proposed but not yet committed, and the bet's one-liners. */
+.badge-proposed { background: #fff4dc; color: var(--warn); border-style: dashed; }
+.proposed h3 { margin: 0.6rem 0 0.3rem; font-size: 0.95rem; }
+.proposed li { padding: 0.35rem 0.4rem; border-left: 3px dashed #e8d3a6; margin-bottom: 0.3rem; }
+.proposed li.selected { background: var(--accent-soft); }
+.one-liners li { margin-bottom: 0.15rem; }
