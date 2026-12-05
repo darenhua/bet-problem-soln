@@ -391,7 +391,7 @@ test('/org-report asks for a factual report through the command context', async 
   await $.session.start({ cwd: '/ws', surface: 'terminal', isInteractive: true })
   const r = await $.command.run({ ...RUN, command: 'org-report', args: '' })
   expect(r.text).toBe('Organizer: asked this session for a report.')
-  expect(r.context?.[0]).toMatch(/"kind":"work".*\/repo\/bin\/org submit - --workspace \/ws --session S1/)
+  expect(r.context?.[0]).toMatch(/"kind":"work".*\/repo\/bin\/org submit <file> --workspace \/ws --session S1/)
 })
 
 test('pure helpers', () => {
@@ -559,4 +559,12 @@ test('paths with spaces or quotes are one shell word in the texts the mod writes
   expect(sh("/w/it's")).toBe("'/w/it'\\''s'")
   expect(TEXT.managerSync('/r/bin/org', '/w/ws one')).toContain("pending --workspace '/w/ws one'")
   expect(TEXT.report('reviewer', '/r a/bin/org', '/w/ws one', 's1')).toContain("'/r a/bin/org' submit <file> --workspace '/w/ws one' --session s1")
+})
+
+test('report instructions never ask for a JSON heredoc (Claude Code refuses it live: "brace with quote character")', async () => {
+  const texts = [TEXT.workReport('DRE-1', 'Todo → In Progress', '/r/bin/org', '/w', 's1'), ...(['execution', 'reviewer', 'bet-manager', 'tree-manager'] as const).map(r => TEXT.report(r, '/r/bin/org', '/w', 's1'))]
+  for (const t of texts) {
+    expect(t).not.toMatch(/<<'?EOF/)
+    expect(t).toContain('/r/bin/org submit <file> --workspace /w --session s1')
+  }
 })

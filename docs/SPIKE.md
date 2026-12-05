@@ -33,3 +33,5 @@ This proves live: the mod loading, `/org-attach` → `org attach`, `$.process.ru
 `pending`, `binding`), and the pending wake to another session with the CONTRACTS text. It does not prove the wake after a
 Bash `org submit`: Bash in headless sessions fails on this machine (seccomp). It also does not prove the hook on a
 status-changing `save_issue` (U1).
+
+Update (2026-12-05, later): both open points are now proven live by `scripts/live-checks.sh` (docs/LIVE-CHECKS.md): the hook on a status-changing `save_issue` (U1) and the wake after a Bash `org submit` (U2). The headless session got past the seccomp error by rerunning the submit unsandboxed.

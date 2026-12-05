@@ -45,7 +45,7 @@ pnpm typecheck
 pnpm test:plugin     # validates the mod and runs its tests (claude plugin test)
 ```
 
-Live checks that need you (a test ticket and two sessions): `docs/LIVE-CHECKS.md`.
+Live checks against real Linear and real sessions, automated: `LIVE_TICKET=<approved ticket> sh scripts/live-checks.sh` (`docs/LIVE-CHECKS.md`).
 
 Docs: `docs/CONTRACTS.md` (seams), `docs/LINEAR-MCP.md` (verified Linear calls), `docs/SPIKE.md` (mod spike), `docs/COVERAGE.md` (spec ↔ tests), `plugin/README.md` (the mod).
 
@@ -62,4 +62,4 @@ Contents:
 - `examples/*.md`: ten worked examples plus index, with realistic but fictional writing-agent data, corrections, evidence and handoff.
 - `examples/seed-state.json`: illustrative starting tree and three concurrent bets, with no claimed results or ticket mutations.
 
-The pack began as a specification and skill starter kit; the organizer is now implemented here (see "Run it" above). The live mod path and live Linear transitions still need the user's sessions (docs/COVERAGE.md, "Blocked on the user"). Never copy the fictional result examples into actual workspace history.
+The pack began as a specification and skill starter kit; the organizer is now implemented here (see "Run it" above). The live mod path and live Linear transitions are verified automatically (docs/LIVE-CHECKS.md). The real workspace holds the approved seed tree and bet B-CAP; only phase 09, a real peer using the flow, is left (docs/COVERAGE.md U5). Never copy the fictional result examples into actual workspace history.
