@@ -34,6 +34,11 @@ When a call fails, or `$.session.send` is refused, or a report is spooled, the o
 
 A transition seen again in the same session is not submitted twice: `org-sent:<sid>` keeps one key per ticket. A save that sets the current state again should not be submitted either. The mod assumes, without having verified it, that such a save adds no history entry, so the last entry is more than 10 s older than the save's `updatedAt` (live check blocked on the user: docs/COVERAGE.md U7). The check runs on the mod's own read and on the session's fallback read. `/org-sync` skips transitions whose dedupe key the workspace already holds. It asks for a work report only for a new transition this session's own save made. Its wake depends on `org pending`, not on the replay count, which includes requests the server had already applied.
 
+## Known limits
+
+- **Spooled transitions still ask for a work report.** A transition this session's own save made still asks for a work report when the report is spooled. The CLI cannot dedupe a spooled report, but the change is the session's own. This is deliberate.
+- **False "work report missing" after `/org-sync`.** The page flags an execution session's state-type change that no later work report names. A change the session only observed through `/org-sync` (made elsewhere) is flagged too, because the entry does not record whether the session made it. The tree manager clears it with a `recorded` ack or a short work report.
+
 ## Files
 
 - `hooks/organizer-messenger.ts`: the hooks.
