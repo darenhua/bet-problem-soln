@@ -1,0 +1,313 @@
+// The single-writer localhost server (docs/CONTRACTS.md "HTTP", SPEC §4.1-4.2).
+// GET /state, POST /apply, and the built UI from dist/. One in-process promise queue serializes
+// every apply; the doc is persisted only when a non-replayed apply succeeds.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { applyRequest } from '../core/reduce';
+import { ApplyRequest, OrgError, type WorkspaceDoc } from '../core/types';
+import {
+  ShellError, acquireLock, initWorkspace, loadDoc, paths, realFs, removeServerInfo, saveDoc, spoolCount, writeServerInfo, type FsOps,
+} from './json';
+
+export const DEFAULT_PORT = 4317;
+const MAX_BODY = 8 * 1024 * 1024;
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const DEFAULT_DIST = path.resolve(HERE, '../../dist');
+
+export type StartOptions = {
+  workspace: string;
+  port?: number;            // 0 = any free port
+  distDir?: string;
+  log?: (line: string) => void;
+  fsOps?: FsOps;            // test seam for persistence failures
+};
+export type RunningServer = { port: number; workspace: string; close: () => Promise<void> };
+
+const HTTP_STATUS: Record<OrgError['code'], number> = { invalid: 400, forbidden: 403, not_found: 404, stale: 409, conflict: 409 };
+
+const CONTENT_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+export const newId = (prefix: string): string => `${prefix}-${randomBytes(4).toString('hex')}`;
+
+function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+  const text = JSON.stringify(body);
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(text) });
+  res.end(text);
+}
+
+function sendError(res: http.ServerResponse, status: number, code: string, message: string, details: string[] = []): void {
+  sendJson(res, status, { error: { code, message, details } });
+}
+
+function readBody(req: http.IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > MAX_BODY) {
+        reject(new ShellError('too_large', `request body exceeds ${MAX_BODY} bytes`));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+/** Resolve a URL path inside `root`; null when it escapes (traversal, symlink) or is malformed. */
+export function resolveStatic(root: string, urlPath: string): string | null | 'bad' | 'forbidden' {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(urlPath);
+  } catch {
+    return 'bad';
+  }
+  if (decoded.includes('\0')) return 'bad';
+  if (decoded.split(/[\\/]/).includes('..')) return 'forbidden';
+  const rootReal = (() => { try { return fs.realpathSync(root); } catch { return null; } })();
+  if (!rootReal) return null;
+  const candidate = path.resolve(rootReal, '.' + path.posix.normalize('/' + decoded.replace(/\\/g, '/')));
+  if (candidate !== rootReal && !candidate.startsWith(rootReal + path.sep)) return null;
+  let real: string;
+  try {
+    real = fs.realpathSync(candidate);
+  } catch {
+    return null;
+  }
+  if (real !== rootReal && !real.startsWith(rootReal + path.sep)) return null;
+  try {
+    if (fs.statSync(real).isDirectory()) {
+      const index = path.join(real, 'index.html');
+      return fs.existsSync(index) ? index : null;
+    }
+  } catch {
+    return null;
+  }
+  return real;
+}
+
+/** Start the single writer. Throws ShellError('locked') when another server holds the workspace. */
+export async function startServer(opts: StartOptions): Promise<RunningServer> {
+  const workspace = paths(opts.workspace).workspace;
+  const distDir = path.resolve(opts.distDir ?? DEFAULT_DIST);
+  const log = opts.log ?? (() => {});
+  const ops = opts.fsOps ?? realFs;
+
+  initWorkspace(workspace);
+  const release = acquireLock(workspace);
+  let doc: WorkspaceDoc;
+  try {
+    doc = loadDoc(workspace);
+  } catch (e) {
+    release();
+    throw e;
+  }
+
+  // One queue: each apply runs after the previous one settles, whatever its outcome.
+  let tail: Promise<unknown> = Promise.resolve();
+  const enqueue = <T>(fn: () => T | Promise<T>): Promise<T> => {
+    const run = tail.then(fn, fn);
+    tail = run.catch(() => undefined);
+    return run;
+  };
+
+  const handleApply = async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    let body: unknown;
+    try {
+      const text = await readBody(req);
+      body = JSON.parse(text);
+    } catch (e) {
+      if (e instanceof ShellError) return sendError(res, 413, 'invalid', e.message);
+      return sendError(res, 400, 'invalid', `request body is not JSON: ${(e as Error).message}`);
+    }
+    const parsed = ApplyRequest.safeParse(body);
+    if (!parsed.success) {
+      return sendError(res, 400, 'invalid', 'request does not match ApplyRequest', parsed.error.issues.slice(0, 30).map((i) => `${i.path.join('.')}: ${i.message}`));
+    }
+    const request = parsed.data;
+    try {
+      const out = await enqueue(() => {
+        const r = applyRequest(doc, request, { at: new Date().toISOString(), newId });
+        if (!r.replayed) {
+          saveDoc(workspace, r.doc, ops); // throws -> in-memory doc stays as it was
+          doc = r.doc;
+        }
+        return { ...r.result, replayed: r.replayed };
+      });
+      log(`apply ${request.requestId} by ${request.actor.role}:${request.actor.sessionId} -> revision ${out.revision}${out.replayed ? ' (replayed)' : ''}`);
+      sendJson(res, 200, out);
+    } catch (e) {
+      if (e instanceof OrgError) {
+        log(`apply ${request.requestId} rejected: ${e.code} ${e.message}`);
+        return sendError(res, HTTP_STATUS[e.code] ?? 400, e.code, e.message, e.details);
+      }
+      log(`apply ${request.requestId} failed: ${(e as Error).message}`);
+      return sendError(res, 500, 'internal', `apply failed and nothing was persisted: ${(e as Error).message}`);
+    }
+  };
+
+  const handleState = (url: URL, res: http.ServerResponse) => {
+    const since = url.searchParams.get('since');
+    const spoolNow = spoolCount(workspace);
+    const spoolSeen = url.searchParams.get('spool');
+    const spoolSame = spoolSeen === null || Number(spoolSeen) === spoolNow;
+    if (since !== null && /^\d+$/.test(since) && Number(since) === doc.state.revision && spoolSame) {
+      res.writeHead(304, { 'cache-control': 'no-store' });
+      return res.end();
+    }
+    sendJson(res, 200, { state: doc.state, spool: spoolNow, workspace });
+  };
+
+  const handleStatic = (rawPath: string, method: string, res: http.ServerResponse) => {
+    if (!fs.existsSync(distDir)) {
+      res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8' });
+      return res.end('UI not built: run `pnpm build` to create dist/.\n');
+    }
+    const file = resolveStatic(distDir, rawPath);
+    if (file === 'bad') return sendError(res, 400, 'invalid', 'malformed path');
+    if (file === 'forbidden') return sendError(res, 403, 'forbidden', 'path traversal is not allowed');
+    if (!file) {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+      return res.end('not found\n');
+    }
+    const type = CONTENT_TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
+    const stat = fs.statSync(file);
+    res.writeHead(200, { 'content-type': type, 'content-length': stat.size, 'x-content-type-options': 'nosniff', 'cache-control': 'no-cache' });
+    if (method === 'HEAD') return res.end();
+    fs.createReadStream(file).pipe(res);
+  };
+
+  const server = http.createServer((req, res) => {
+    const rawUrl = req.url ?? '/';
+    const q = rawUrl.indexOf('?');
+    const rawPath = q === -1 ? rawUrl : rawUrl.slice(0, q);
+    let url: URL;
+    try {
+      url = new URL(rawUrl, 'http://127.0.0.1');
+    } catch {
+      return sendError(res, 400, 'invalid', 'malformed URL');
+    }
+    const method = req.method ?? 'GET';
+    try {
+      if (rawPath === '/state') {
+        if (method !== 'GET' && method !== 'HEAD') return sendError(res, 405, 'invalid', 'GET /state only');
+        return handleState(url, res);
+      }
+      if (rawPath === '/apply') {
+        if (method !== 'POST') return sendError(res, 405, 'invalid', 'POST /apply only');
+        return void handleApply(req, res);
+      }
+      if (method !== 'GET' && method !== 'HEAD') return sendError(res, 405, 'invalid', 'method not allowed');
+      return handleStatic(rawPath, method, res);
+    } catch (e) {
+      if (!res.headersSent) sendError(res, 500, 'internal', (e as Error).message);
+      else res.destroy();
+    }
+  });
+
+  const sockets = new Set<import('node:net').Socket>();
+  server.on('connection', (s) => {
+    sockets.add(s);
+    s.on('close', () => sockets.delete(s));
+  });
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(opts.port ?? DEFAULT_PORT, '127.0.0.1', () => {
+        server.off('error', reject);
+        resolve();
+      });
+    });
+  } catch (e) {
+    release();
+    const err = e as NodeJS.ErrnoException;
+    if (err.code === 'EADDRINUSE') throw new ShellError('port_in_use', `port ${opts.port} on 127.0.0.1 is already in use`);
+    throw e;
+  }
+  const port = (server.address() as import('node:net').AddressInfo).port;
+  writeServerInfo(workspace, { port, pid: process.pid, startedAt: new Date().toISOString() });
+  log(`organizer serving ${workspace} on http://127.0.0.1:${port} (pid ${process.pid})`);
+
+  let closing: Promise<void> | null = null;
+  const close = () => {
+    if (closing) return closing;
+    closing = (async () => {
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        for (const s of sockets) s.destroy();
+      });
+      await tail; // let an in-flight apply finish persisting
+      removeServerInfo(workspace);
+      release();
+    })();
+    return closing;
+  };
+  return { port, workspace, close };
+}
+
+/** Foreground entry used by `org serve` and `tsx src/shell/server.ts`. Exits on SIGINT/SIGTERM after cleanup. */
+export async function serveForeground(opts: { workspace: string; port?: number; distDir?: string }): Promise<RunningServer> {
+  const log = (line: string) => process.stdout.write(`${new Date().toISOString()} ${line}\n`);
+  const running = await startServer({ ...opts, log });
+  const stop = (sig: string) => {
+    log(`received ${sig}; shutting down`);
+    running.close().then(() => process.exit(0), () => process.exit(1));
+  };
+  process.once('SIGINT', () => stop('SIGINT'));
+  process.once('SIGTERM', () => stop('SIGTERM'));
+  process.once('exit', () => {
+    // Last-resort synchronous cleanup if the process exits another way.
+    removeServerInfo(running.workspace);
+    try {
+      const lock = paths(running.workspace).lock;
+      if (fs.readFileSync(lock, 'utf8').trim() === String(process.pid)) fs.unlinkSync(lock);
+    } catch { /* ignore */ }
+  });
+  return running;
+}
+
+export function portFrom(flag: string | undefined, env: string | undefined): number {
+  const raw = flag ?? env;
+  if (raw === undefined || raw === '') return DEFAULT_PORT;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0 || n > 65535) throw new ShellError('invalid', `invalid port: ${raw}`);
+  return n;
+}
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+if (isMain) {
+  const args = process.argv.slice(2);
+  const get = (name: string) => {
+    const i = args.indexOf(name);
+    return i >= 0 ? args[i + 1] : undefined;
+  };
+  const workspace = path.resolve(get('--workspace') ?? process.env.ORG_WORKSPACE ?? process.cwd());
+  serveForeground({ workspace, port: portFrom(get('--port'), process.env.ORG_PORT) }).catch((e) => {
+    process.stderr.write(JSON.stringify({ error: { code: (e as any).code ?? 'internal', message: (e as Error).message } }) + '\n');
+    process.exit(1);
+  });
+}

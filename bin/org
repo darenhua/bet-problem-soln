@@ -1,0 +1,6 @@
+#!/bin/sh
+# org CLI: runs src/shell/cli.ts with the repo-local tsx. Never changes the caller's cwd, because
+# workspace resolution starts from it.
+SELF=$(readlink -f "$0") || exit 1
+ROOT=$(dirname "$(dirname "$SELF")")
+exec "$ROOT/node_modules/.bin/tsx" "$ROOT/src/shell/cli.ts" "$@"

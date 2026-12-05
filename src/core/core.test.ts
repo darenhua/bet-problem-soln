@@ -340,3 +340,9 @@ describe('reports, roles, staleness and idempotency', () => {
     expect(digest({ a: 1 })).not.toBe(digest({ a: 2 }));
   });
 });
+
+describe('digest format', () => {
+  it('is always 16 lowercase hex characters', () => {
+    for (let i = 0; i < 500; i++) expect(digest({ i, s: 'x'.repeat(i % 37) })).toMatch(/^[0-9a-f]{16}$/);
+  });
+});

@@ -23,7 +23,8 @@ Files are created with mode 0600 and the directory 0700.
 
 ## HTTP (localhost only, default port 4317, `--port` / `ORG_PORT`)
 
-- `GET /state` → `200 { state: State, spool: number }`; with `?since=<revision>` and no change → `304`.
+- `GET /state` → `200 { state: State, spool: number, workspace: <absolute path> }`; with `?since=<revision>&spool=<n>`
+  and neither changed → `304`.
 - `POST /apply` body `ApplyRequest` → `200 ApplyResult & { replayed: boolean }`, or
   `{ error: { code, message, details } }` with 400 invalid, 403 forbidden, 404 not_found, 409 stale/conflict.
 - `GET /` and static assets: the built UI from `dist/`.
@@ -44,7 +45,8 @@ Files are created with mode 0600 and the directory 0700.
 | `org apply <batch.json\|->` | an ApplyRequest without `actor` (actor = binding); needs the server | `ApplyResult & { replayed }` |
 | `org sync` | replay the spool through the server, oldest first; delete each file only after a 200 | `{ replayed, remaining, errors }` |
 
-Actor resolution for `submit` / `apply`: `--session <sid>` looks up `bindings.json`; build-time fixtures may pass
+Actor resolution for `submit` / `apply` / `attach`: `--session <sid>`, defaulting to `$CLAUDE_CODE_SESSION_ID` (set in
+every Bash call inside Claude Code, so a bound session never needs to know its id), looks up `bindings.json`; build-time fixtures may pass
 `--as <role>[:betId[:deliverableId]] --session <sid>` instead. With neither, exit 1 ("attach first: /org-attach").
 Default `--request-id` for submit: `submit-` + `digest({ sessionId, scope, payload, dedupe })`, so a retried
 submit of the same report is idempotent. Default scope: the binding's `betId` / `deliverableId`.
@@ -66,3 +68,18 @@ using the workspace path stored at attach time, and passes `--session <its sessi
 `dedupeKey = "<ticketId>:<before.stateId|none>:<after.stateId>:<after.updatedAt>"` when `updatedAt` is known.
 The reducer drops a submit whose `ticket_state` dedupeKey already exists (returns the existing entry id). Without
 a timestamp it drops it only if the newest `ticket_state` report for that ticket already has the same `after.stateId`.
+
+## Additions recorded after the build (2026-12-05)
+
+- `submit`: spools when the server is unreachable or answers 5xx (result adds `reason`); a 4xx exits 1 without
+  spooling. After a successful live submit it replays the spool (SPEC §4.2) and adds `spoolReplayed`, `spoolRemaining`.
+- `sync`: `errors[]` items are `{ file, requestId?, code, message }`; adds `unreachable` when it stops early.
+- `org binding` returns the stored record (Binding + `workspace`, `attachedAt`); one binding per session;
+  `attach` reports `replaced` when it replaces a tree manager or the same session's earlier binding.
+- `org recover [--force]` restores `workspace.json.bak`; refuses while the server holds the lock; keeps the bad
+  file as `workspace.json.corrupt-<ts>`.
+- `apply` rejects a batch carrying `actor`; requestId from `--request-id`, then the batch, then `apply-<digest>`.
+- Errors everywhere: `{ error: { code, message, details } }`. HTTP also uses 403 traversal, 405 method, 413 too
+  large, 500 internal (nothing persisted), 503 UI not built.
+- The workspace is normally the organizer repo itself (`.organizer/` is git-ignored there), so prompts use
+  `cd <workspace> && bin/org …`. Fixture workspaces elsewhere pass `--workspace` or `ORG_WORKSPACE`.
